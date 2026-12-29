@@ -1,10 +1,28 @@
-# BattWatch
+<p align="center">
+  <img src="docs/app-icon.png" width="112" height="112" alt="BattWatch icon" />
+</p>
 
-🇬🇧 English · 🇷🇺 [Русская версия](README.ru.md)
+<h1 align="center">BattWatch</h1>
+
+<p align="center">
+  🇬🇧 English · 🇷🇺 <a href="README.ru.md">Русская версия</a>
+</p>
 
 Lightweight native **macOS Menu Bar** battery monitor built with **Swift + AppKit + IOKit** (~400 KB binary, zero Electron, minimal battery overhead).
 
-Displays your real-time remaining battery life and live power draw right next to the clock (`1:22 · 16W`), backed by direct `AppleSmartBattery` hardware telemetry.
+Displays your real-time remaining battery life and live power draw right next to the clock (`~1:25 · 10W`), backed by direct `AppleSmartBattery` hardware telemetry.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshot-en-dark.png" width="265" alt="BattWatch English Dark Mode" />
+  <img src="docs/screenshot-ru-dark.png" width="265" alt="BattWatch Russian Dark Mode" />
+  <img src="docs/screenshot-en-light.png" width="265" alt="BattWatch English Light Mode" />
+</p>
+
+<p align="center">
+  <sub>Dark Mode (EN) · Dark Mode (RU) · Light Mode (EN)</sub>
+</p>
 
 ## Download & Install (No Terminal Needed)
 
