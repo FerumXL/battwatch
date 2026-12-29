@@ -2,6 +2,7 @@ import AppKit
 
 final class PowerGraphView: NSView {
     private var samples: [PowerSample] = []
+    private var l10n = L10n(lang: .en)
     private var hoverPoint: NSPoint?
     private var trackingArea: NSTrackingArea?
 
@@ -21,8 +22,9 @@ final class PowerGraphView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(samples: [PowerSample]) {
+    func update(samples: [PowerSample], l10n: L10n) {
         self.samples = samples
+        self.l10n = l10n
         needsDisplay = true
     }
 
@@ -75,7 +77,7 @@ final class PowerGraphView: NSView {
         )
 
         guard !samples.isEmpty else {
-            drawCenteredText("Собираю данные для графика…", in: plotRect)
+            drawCenteredText(l10n.graphCollecting, in: plotRect)
             return
         }
 
@@ -116,12 +118,12 @@ final class PowerGraphView: NSView {
 
         let xLabelStart: String
         if span >= 3540 {
-            xLabelStart = "−60 мин"
+            xLabelStart = l10n.graphSpan(minutes: 60)
         } else {
-            xLabelStart = String(format: "−%d мин", max(1, Int((span / 60.0).rounded())))
+            xLabelStart = l10n.graphSpan(minutes: max(1, Int((span / 60.0).rounded())))
         }
         (xLabelStart as NSString).draw(at: NSPoint(x: plotRect.minX, y: 4), withAttributes: labelAttrs)
-        let nowStr = "сейчас" as NSString
+        let nowStr = l10n.graphNow as NSString
         let nowSize = nowStr.size(withAttributes: labelAttrs)
         nowStr.draw(at: NSPoint(x: plotRect.maxX - nowSize.width, y: 4), withAttributes: labelAttrs)
 
@@ -206,7 +208,7 @@ final class PowerGraphView: NSView {
             let df = DateFormatter()
             df.dateFormat = "HH:mm:ss"
             let timeStr = df.string(from: Date(timeIntervalSince1970: nearest.sample.timestamp))
-            let tipText = String(format: "%.1f Вт · %.0f%% · %@", nearest.sample.watts, nearest.sample.percent, timeStr) as NSString
+            let tipText = String(format: "%.1f %@ · %.0f%% · %@", nearest.sample.watts, l10n.wattsUnit, nearest.sample.percent, timeStr) as NSString
             let tipAttrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
                 .foregroundColor: NSColor.labelColor,
