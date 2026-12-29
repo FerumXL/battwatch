@@ -41,12 +41,39 @@ struct L10n {
     var onBattery: String { t("От батареи", "On Battery") }
 
     // Hero subtitle
-    func remainingSub(_ instMins: Int?) -> String {
-        t("осталось · мгновенно \(duration(instMins))", "remaining · instant \(duration(instMins))")
+    func remainingSub(_ instMins: Int?, stable: Bool) -> String {
+        if stable {
+            return t("примерно (5-мин окно) · сейчас \(duration(instMins))", "approx. (5-min window) · now \(duration(instMins))")
+        }
+        return t("осталось · мгновенно \(duration(instMins))", "remaining · instant \(duration(instMins))")
     }
-    func toFullSub(_ instMins: Int?) -> String {
-        t("до 100% · сейчас \(duration(instMins))", "to 100% · now \(duration(instMins))")
+    func toFullSub(_ instMins: Int?, stable: Bool) -> String {
+        if stable {
+            return t("до 100% примерно · сейчас \(duration(instMins))", "approx. to 100% · now \(duration(instMins))")
+        }
+        return t("до 100% · сейчас \(duration(instMins))", "to 100% · now \(duration(instMins))")
     }
+    var etaModeLabels: [String] {
+        lang == .ru ? ["~Стаб.", "Точно"] : ["~Stable", "Exact"]
+    }
+
+    // Updates
+    var updateBtnCheck: String { t("↻ Обновить", "↻ Update") }
+    var updateChecking: String { t("Проверка обновлений на GitHub…", "Checking GitHub for updates…") }
+    func updateUpToDate(_ v: String) -> String { t("Актуальная версия v\(v)", "Up to date (v\(v))") }
+    func updateAvailableInline(_ v: String) -> String { t("Доступна новая версия v\(v) — нажми «Обновить»", "Update v\(v) available — click Update") }
+    var updateDownloading: String { t("Скачиваю установщик…", "Downloading installer…") }
+    var updateOpenedInstaller: String { t("Установщик открыт из «Загрузок»", "Installer opened from Downloads") }
+    var updateCheckFailed: String { t("Не удалось проверить обновления", "Could not check for updates") }
+    var updateDownloadFailed: String { t("Ошибка загрузки — открываю страницу релиза", "Download failed — opening release page") }
+    func updateAlertTitle(_ v: String) -> String { t("Доступно обновление BattWatch v\(v)", "BattWatch v\(v) is available") }
+    func updateAlertBody(_ current: String, _ latest: String) -> String {
+        t("У тебя установлена v\(current). Скачать установщик v\(latest) и открыть его автоматически?",
+          "You're running v\(current). Download the v\(latest) installer and open it automatically?")
+    }
+    var updateAlertInstall: String { t("Скачать и установить", "Download & Install") }
+    var updateAlertOpenPage: String { t("Открыть GitHub", "Open GitHub") }
+    var updateAlertLater: String { t("Позже", "Later") }
 
     // Trio metrics
     var nowTitle: String { t("СЕЙЧАС", "NOW") }
