@@ -5,13 +5,18 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP="$ROOT/build/BattWatch.app"
 CONTENTS="$APP/Contents"
 MACOS="$CONTENTS/MacOS"
+RESOURCES="$CONTENTS/Resources"
 
 rm -rf "$APP"
-mkdir -p "$MACOS"
+mkdir -p "$MACOS" "$RESOURCES"
+
+echo "Generating AppIcon.icns..."
+swift "$ROOT/scripts/generate_icon.swift" "$RESOURCES/AppIcon.icns"
 
 echo "Compiling BattWatch.app..."
 swiftc \
   "$ROOT/Sources/BatteryMonitor.swift" \
+  "$ROOT/Sources/Localization.swift" \
   "$ROOT/App/PowerGraphView.swift" \
   "$ROOT/App/PopoverViewController.swift" \
   "$ROOT/App/main.swift" \
@@ -27,6 +32,8 @@ cat > "$CONTENTS/Info.plist" << 'EOF'
 <dict>
     <key>CFBundleExecutable</key>
     <string>BattWatch</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>local.battwatch.app</string>
     <key>CFBundleName</key>
@@ -34,9 +41,9 @@ cat > "$CONTENTS/Info.plist" << 'EOF'
     <key>CFBundleDisplayName</key>
     <string>BattWatch</string>
     <key>CFBundleVersion</key>
-    <string>1.0.0</string>
+    <string>1.1.0</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.1.0</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>LSMinimumSystemVersion</key>
