@@ -2,6 +2,13 @@ import Foundation
 import IOKit
 import IOKit.ps
 
+enum BatteryCondition {
+    case good
+    case fair
+    case serviceRecommended
+    case unknown
+}
+
 struct PowerSample: Codable {
     let timestamp: TimeInterval
     let watts: Double
@@ -38,6 +45,10 @@ struct BatterySnapshot {
     let cycleCount: Int
     let temperatureC: Double
     let healthPercent: Double
+    let wearPercent: Double
+    let lostMah: Int
+    let condition: BatteryCondition
+    let systemConditionRaw: String?
 
     // Time estimates in minutes (nil when unavailable / calculating)
     let etaInstantMinutes: Int?
@@ -84,6 +95,10 @@ struct BatterySnapshot {
             cycleCount: 0,
             temperatureC: 0,
             healthPercent: 0,
+            wearPercent: 0,
+            lostMah: 0,
+            condition: .unknown,
+            systemConditionRaw: nil,
             etaInstantMinutes: nil,
             etaSmoothedMinutes: nil,
             etaSystemMinutes: nil
@@ -145,13 +160,13 @@ final class BatteryMonitor {
         return dict.count > 0 ? dict : nil
     }
 
-    private func readPowerSourceSummary() -> (uiPercent: Int?, timeToEmpty: Int?, timeToFull: Int?, isCharging: Bool?, externalConnected: Bool?) {
+    private func readPowerSourceSummary() -> (uiPercent: Int?, timeToEmpty: Int?, timeToFull: Int?, isCharging: Bool?, externalConnected: Bool?, healthCondition: String?) {
         guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef],
               let first = list.first,
               let desc = IOPSGetPowerSourceDescription(blob, first)?.takeUnretainedValue() as? [String: Any]
         else {
-            return (nil, nil, nil, nil, nil)
+            return (nil, nil, nil, nil, nil, nil)
         }
 
         let cur = desc[kIOPSCurrentCapacityKey as String] as? Int
@@ -163,10 +178,11 @@ final class BatteryMonitor {
         let isCharging = desc[kIOPSIsChargingKey as String] as? Bool
         let state = desc[kIOPSPowerSourceStateKey as String] as? String
         let ext = state.map { $0 == kIOPSACPowerValue }
+        let cond = desc["BatteryHealthCondition"] as? String ?? desc["BatteryHealth"] as? String
 
         let validTte = (tte != nil && tte! > 0 && tte! < 48 * 60) ? tte : nil
         let validTtf = (ttf != nil && ttf! > 0 && ttf! < 48 * 60) ? ttf : nil
-        return (uiPercent, validTte, validTtf, isCharging, ext)
+        return (uiPercent, validTte, validTtf, isCharging, ext, cond)
     }
 
     func sample(recordHistory: Bool = true) -> BatterySnapshot {
@@ -204,6 +220,24 @@ final class BatteryMonitor {
         let computedPercent = rawMax > 0 ? Int((Double(rawCurrent) / Double(rawMax) * 100.0).rounded()) : 0
         let uiPercent = ps.uiPercent ?? max(0, min(100, computedPercent))
         let healthPercent = designMah > 0 ? (Double(rawMax) / Double(designMah) * 100.0) : 0.0
+        let wearPercent = max(0.0, 100.0 - healthPercent)
+        let lostMah = max(0, designMah - rawMax)
+        let permFail = (intValue(from: dict, key: "PermanentFailureStatus") ?? 0) != 0
+        let sysCond = ps.healthCondition
+        let condition: BatteryCondition
+        if permFail {
+            condition = .serviceRecommended
+        } else if let raw = sysCond?.lowercased(), raw.contains("service") || raw.contains("replace") || raw.contains("poor") {
+            condition = .serviceRecommended
+        } else if healthPercent <= 0 {
+            condition = .unknown
+        } else if healthPercent < 75.0 || cycleCount >= 1000 {
+            condition = .serviceRecommended
+        } else if healthPercent < 85.0 || cycleCount >= 700 {
+            condition = .fair
+        } else {
+            condition = .good
+        }
 
         // Electrical draw magnitude in Watts
         let instAmpAbs = abs(Double(instAmp))
@@ -310,6 +344,10 @@ final class BatteryMonitor {
             cycleCount: cycleCount,
             temperatureC: temperatureC,
             healthPercent: healthPercent,
+            wearPercent: wearPercent,
+            lostMah: lostMah,
+            condition: condition,
+            systemConditionRaw: sysCond,
             etaInstantMinutes: etaInstant,
             etaSmoothedMinutes: etaSmoothed,
             etaSystemMinutes: etaSystem
