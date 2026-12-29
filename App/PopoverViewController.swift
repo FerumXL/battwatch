@@ -1,34 +1,111 @@
 import AppKit
 
+final class HealthBarView: NSView {
+    private let fillLayer = CALayer()
+    private var fraction: CGFloat = 0
+    private var fillColor: NSColor = .systemGreen
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 3.5
+        layer?.masksToBounds = true
+        layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.12).cgColor
+        fillLayer.cornerRadius = 3.5
+        layer?.addSublayer(fillLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(percent: Double, color: NSColor) {
+        fraction = CGFloat(max(0.0, min(100.0, percent)) / 100.0)
+        fillColor = color
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
+
+    override func layout() {
+        super.layout()
+        layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.12).cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fillLayer.backgroundColor = fillColor.cgColor
+        fillLayer.frame = NSRect(x: 0, y: 0, width: bounds.width * fraction, height: bounds.height)
+        CATransaction.commit()
+    }
+}
+
 final class PopoverViewController: NSViewController {
     var onIntervalChange: ((TimeInterval) -> Void)?
+    var onLanguageChange: ((AppLanguage) -> Void)?
     var onClearHistory: (() -> Void)?
     var onQuit: (() -> Void)?
 
+    private var currentLang: AppLanguage = .en
+    private var lastSnapshot: BatterySnapshot?
+    private var lastHistory: [PowerSample] = []
+
+    // Header
     private let statusDot = NSView()
-    private let statusLabel = NSTextField(labelWithString: "От батареи")
+    private let statusLabel = NSTextField(labelWithString: "")
+    private let langSegment = NSSegmentedControl(labels: ["RU", "EN"], trackingMode: .selectOne, target: nil, action: nil)
     private let percentLabel = NSTextField(labelWithString: "—%")
+
+    // Hero
     private let heroEtaLabel = NSTextField(labelWithString: "—")
-    private let heroSubLabel = NSTextField(labelWithString: "расчёт времени…")
+    private let heroSubLabel = NSTextField(labelWithString: "")
     private let progressBar = NSProgressIndicator()
 
-    private let wattsNowLabel = NSTextField(labelWithString: "— Вт")
-    private let wattsEmaLabel = NSTextField(labelWithString: "— Вт")
+    // Trio metrics
+    private let trioNowTitle = NSTextField(labelWithString: "")
+    private let trioEmaTitle = NSTextField(labelWithString: "")
+    private let trioMacTitle = NSTextField(labelWithString: "")
+    private let wattsNowLabel = NSTextField(labelWithString: "—")
+    private let wattsEmaLabel = NSTextField(labelWithString: "—")
     private let etaMacLabel = NSTextField(labelWithString: "—")
 
-    private let graphSummaryLabel = NSTextField(labelWithString: "мин — · ср — · пик —")
+    // Graph
+    private let graphTitleLabel = NSTextField(labelWithString: "")
+    private let graphSummaryLabel = NSTextField(labelWithString: "")
     private let graphView = PowerGraphView(frame: .zero)
 
+    // Electrical details
+    private let energyKeyLabel = NSTextField(labelWithString: "")
+    private let currentKeyLabel = NSTextField(labelWithString: "")
+    private let voltageKeyLabel = NSTextField(labelWithString: "")
+    private let tempKeyLabel = NSTextField(labelWithString: "")
     private let energyLabel = NSTextField(labelWithString: "—")
     private let currentLabel = NSTextField(labelWithString: "—")
     private let voltageLabel = NSTextField(labelWithString: "—")
     private let tempLabel = NSTextField(labelWithString: "—")
-    private let healthLabel = NSTextField(labelWithString: "Здоровье: —")
 
-    private let intervalSegment = NSSegmentedControl(labels: ["2с", "5с", "10с"], trackingMode: .selectOne, target: nil, action: nil)
+    // Battery Health section
+    private let healthSectionTitle = NSTextField(labelWithString: "")
+    private let healthBadgeDot = NSView()
+    private let healthBadgeLabel = NSTextField(labelWithString: "")
+    private let healthPercentLabel = NSTextField(labelWithString: "—%")
+    private let healthBar = HealthBarView(frame: .zero)
+    private let healthCapKey = NSTextField(labelWithString: "")
+    private let healthWearKey = NSTextField(labelWithString: "")
+    private let healthCyclesKey = NSTextField(labelWithString: "")
+    private let healthCapVal = NSTextField(labelWithString: "—")
+    private let healthWearVal = NSTextField(labelWithString: "—")
+    private let healthCyclesVal = NSTextField(labelWithString: "—")
+    private let healthTipLabel = NSTextField(labelWithString: "")
+
+    // Footer
+    private let intervalSegment = NSSegmentedControl(labels: ["2s", "5s", "10s"], trackingMode: .selectOne, target: nil, action: nil)
+    private let clearBtn = NSButton(title: "", target: nil, action: nil)
+    private let quitBtn = NSButton(title: "", target: nil, action: nil)
+
+    func configure(initialLanguage: AppLanguage) {
+        currentLang = initialLanguage
+    }
 
     override func loadView() {
-        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 344, height: 424))
+        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 356, height: 536))
         root.material = .popover
         root.blendingMode = .behindWindow
         root.state = .active
@@ -37,13 +114,17 @@ final class PopoverViewController: NSViewController {
         // Header
         statusDot.wantsLayer = true
         statusDot.layer?.cornerRadius = 4
-        statusDot.layer?.backgroundColor = NSColor.systemTeal.cgColor
         statusDot.translatesAutoresizingMaskIntoConstraints = false
         statusDot.widthAnchor.constraint(equalToConstant: 8).isActive = true
         statusDot.heightAnchor.constraint(equalToConstant: 8).isActive = true
 
         statusLabel.font = .systemFont(ofSize: 12, weight: .medium)
         statusLabel.textColor = .secondaryLabelColor
+
+        langSegment.selectedSegment = currentLang == .ru ? 0 : 1
+        langSegment.controlSize = .mini
+        langSegment.target = self
+        langSegment.action = #selector(languageChanged)
 
         percentLabel.font = .monospacedDigitSystemFont(ofSize: 13.5, weight: .semibold)
         percentLabel.textColor = .labelColor
@@ -53,7 +134,12 @@ final class PopoverViewController: NSViewController {
         headerLeft.spacing = 6
         headerLeft.alignment = .centerY
 
-        let header = NSStackView(views: [headerLeft, NSView(), percentLabel])
+        let headerRight = NSStackView(views: [langSegment, percentLabel])
+        headerRight.orientation = .horizontal
+        headerRight.spacing = 8
+        headerRight.alignment = .centerY
+
+        let header = NSStackView(views: [headerLeft, NSView(), headerRight])
         header.orientation = .horizontal
         header.alignment = .centerY
 
@@ -72,54 +158,57 @@ final class PopoverViewController: NSViewController {
         // Trio metrics card
         let trioBox = makeCard()
         let trioRow = NSStackView(views: [
-            makeMiniMetric(title: "СЕЙЧАС", valueField: wattsNowLabel),
+            makeMiniMetric(titleField: trioNowTitle, valueField: wattsNowLabel),
             makeSeparatorVertical(),
-            makeMiniMetric(title: "СГЛАЖЕННО", valueField: wattsEmaLabel),
+            makeMiniMetric(titleField: trioEmaTitle, valueField: wattsEmaLabel),
             makeSeparatorVertical(),
-            makeMiniMetric(title: "ПО macOS", valueField: etaMacLabel),
+            makeMiniMetric(titleField: trioMacTitle, valueField: etaMacLabel),
         ])
         trioRow.orientation = .horizontal
-        trioRow.distribution = .fill
+        trioRow.distribution = .fillEqually
         trioRow.alignment = .centerY
-        trioRow.spacing = 8
+        trioRow.spacing = 6
         trioRow.translatesAutoresizingMaskIntoConstraints = false
         trioBox.addSubview(trioRow)
         NSLayoutConstraint.activate([
             trioRow.topAnchor.constraint(equalTo: trioBox.topAnchor, constant: 8),
             trioRow.bottomAnchor.constraint(equalTo: trioBox.bottomAnchor, constant: -8),
-            trioRow.leadingAnchor.constraint(equalTo: trioBox.leadingAnchor, constant: 10),
-            trioRow.trailingAnchor.constraint(equalTo: trioBox.trailingAnchor, constant: -10),
+            trioRow.leadingAnchor.constraint(equalTo: trioBox.leadingAnchor, constant: 8),
+            trioRow.trailingAnchor.constraint(equalTo: trioBox.trailingAnchor, constant: -8),
         ])
 
         // Graph header + view
-        let graphTitle = NSTextField(labelWithString: "Расход за последний час")
-        graphTitle.font = .systemFont(ofSize: 11.5, weight: .semibold)
-        graphTitle.textColor = .labelColor
+        graphTitleLabel.font = .systemFont(ofSize: 11.5, weight: .semibold)
+        graphTitleLabel.textColor = .labelColor
 
         graphSummaryLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         graphSummaryLabel.textColor = .secondaryLabelColor
 
-        let graphHeader = NSStackView(views: [graphTitle, NSView(), graphSummaryLabel])
+        let graphHeader = NSStackView(views: [graphTitleLabel, NSView(), graphSummaryLabel])
         graphHeader.orientation = .horizontal
         graphHeader.alignment = .centerY
 
         graphView.translatesAutoresizingMaskIntoConstraints = false
-        graphView.heightAnchor.constraint(equalToConstant: 122).isActive = true
+        graphView.heightAnchor.constraint(equalToConstant: 118).isActive = true
 
-        // Details grid
+        // Electrical details card
         let detailsBox = makeCard()
-        let grid = NSGridView(views: [
-            [makeKeyLabel("Осталось"), energyLabel, makeKeyLabel("Ток"), currentLabel],
-            [makeKeyLabel("Напряжение"), voltageLabel, makeKeyLabel("Температура"), tempLabel],
-        ])
-        grid.rowSpacing = 5
-        grid.columnSpacing = 10
-        grid.translatesAutoresizingMaskIntoConstraints = false
+        [energyKeyLabel, currentKeyLabel, voltageKeyLabel, tempKeyLabel].forEach {
+            $0.font = .systemFont(ofSize: 10.5, weight: .regular)
+            $0.textColor = .secondaryLabelColor
+        }
         [energyLabel, currentLabel, voltageLabel, tempLabel].forEach {
             $0.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
             $0.textColor = .labelColor
             $0.alignment = .right
         }
+        let grid = NSGridView(views: [
+            [energyKeyLabel, energyLabel, currentKeyLabel, currentLabel],
+            [voltageKeyLabel, voltageLabel, tempKeyLabel, tempLabel],
+        ])
+        grid.rowSpacing = 5
+        grid.columnSpacing = 12
+        grid.translatesAutoresizingMaskIntoConstraints = false
         detailsBox.addSubview(grid)
         NSLayoutConstraint.activate([
             grid.topAnchor.constraint(equalTo: detailsBox.topAnchor, constant: 8),
@@ -128,10 +217,77 @@ final class PopoverViewController: NSViewController {
             grid.trailingAnchor.constraint(equalTo: detailsBox.trailingAnchor, constant: -10),
         ])
 
-        // Health row
-        healthLabel.font = .monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
-        healthLabel.textColor = .secondaryLabelColor
-        healthLabel.alignment = .center
+        // Battery Health card
+        let healthBox = makeCard()
+        healthSectionTitle.font = .systemFont(ofSize: 11.5, weight: .semibold)
+        healthSectionTitle.textColor = .labelColor
+
+        healthBadgeDot.wantsLayer = true
+        healthBadgeDot.layer?.cornerRadius = 3.5
+        healthBadgeDot.translatesAutoresizingMaskIntoConstraints = false
+        healthBadgeDot.widthAnchor.constraint(equalToConstant: 7).isActive = true
+        healthBadgeDot.heightAnchor.constraint(equalToConstant: 7).isActive = true
+
+        healthBadgeLabel.font = .systemFont(ofSize: 10.5, weight: .semibold)
+        let badgeStack = NSStackView(views: [healthBadgeDot, healthBadgeLabel])
+        badgeStack.orientation = .horizontal
+        badgeStack.spacing = 5
+        badgeStack.alignment = .centerY
+
+        let healthTop = NSStackView(views: [healthSectionTitle, NSView(), badgeStack])
+        healthTop.orientation = .horizontal
+        healthTop.alignment = .centerY
+
+        healthPercentLabel.font = .monospacedDigitSystemFont(ofSize: 17, weight: .bold)
+        healthPercentLabel.textColor = .labelColor
+
+        healthBar.translatesAutoresizingMaskIntoConstraints = false
+        healthBar.heightAnchor.constraint(equalToConstant: 7).isActive = true
+
+        let healthMeterRow = NSStackView(views: [healthBar, healthPercentLabel])
+        healthMeterRow.orientation = .horizontal
+        healthMeterRow.alignment = .centerY
+        healthMeterRow.spacing = 10
+
+        [healthCapKey, healthWearKey, healthCyclesKey].forEach {
+            $0.font = .systemFont(ofSize: 10, weight: .regular)
+            $0.textColor = .secondaryLabelColor
+        }
+        [healthCapVal, healthWearVal, healthCyclesVal].forEach {
+            $0.font = .monospacedDigitSystemFont(ofSize: 10.5, weight: .medium)
+            $0.textColor = .labelColor
+            $0.alignment = .right
+        }
+        let hGrid = NSGridView(views: [
+            [healthCapKey, healthCapVal],
+            [healthWearKey, healthWearVal],
+            [healthCyclesKey, healthCyclesVal],
+        ])
+        hGrid.rowSpacing = 3
+        hGrid.columnSpacing = 8
+        hGrid.translatesAutoresizingMaskIntoConstraints = false
+
+        healthTipLabel.font = .systemFont(ofSize: 10, weight: .regular)
+        healthTipLabel.textColor = .secondaryLabelColor
+        healthTipLabel.lineBreakMode = .byWordWrapping
+        healthTipLabel.maximumNumberOfLines = 2
+
+        let healthStack = NSStackView(views: [healthTop, healthMeterRow, hGrid, healthTipLabel])
+        healthStack.orientation = .vertical
+        healthStack.alignment = .leading
+        healthStack.spacing = 6
+        healthStack.translatesAutoresizingMaskIntoConstraints = false
+        healthBox.addSubview(healthStack)
+        NSLayoutConstraint.activate([
+            healthStack.topAnchor.constraint(equalTo: healthBox.topAnchor, constant: 9),
+            healthStack.bottomAnchor.constraint(equalTo: healthBox.bottomAnchor, constant: -9),
+            healthStack.leadingAnchor.constraint(equalTo: healthBox.leadingAnchor, constant: 10),
+            healthStack.trailingAnchor.constraint(equalTo: healthBox.trailingAnchor, constant: -10),
+            healthTop.widthAnchor.constraint(equalTo: healthStack.widthAnchor),
+            healthMeterRow.widthAnchor.constraint(equalTo: healthStack.widthAnchor),
+            hGrid.widthAnchor.constraint(equalTo: healthStack.widthAnchor),
+            healthTipLabel.widthAnchor.constraint(equalTo: healthStack.widthAnchor),
+        ])
 
         // Footer controls
         intervalSegment.selectedSegment = 0
@@ -139,13 +295,15 @@ final class PopoverViewController: NSViewController {
         intervalSegment.target = self
         intervalSegment.action = #selector(intervalChanged)
 
-        let clearBtn = NSButton(title: "Сброс", target: self, action: #selector(clearClicked))
         clearBtn.bezelStyle = .rounded
         clearBtn.controlSize = .small
+        clearBtn.target = self
+        clearBtn.action = #selector(clearClicked)
 
-        let quitBtn = NSButton(title: "Выход", target: self, action: #selector(quitClicked))
         quitBtn.bezelStyle = .rounded
         quitBtn.controlSize = .small
+        quitBtn.target = self
+        quitBtn.action = #selector(quitClicked)
 
         let footer = NSStackView(views: [intervalSegment, NSView(), clearBtn, quitBtn])
         footer.orientation = .horizontal
@@ -154,7 +312,7 @@ final class PopoverViewController: NSViewController {
 
         let bottomLine = makeHorizontalLine()
 
-        // Main vertical stack
+        // Main stack
         let mainStack = NSStackView(views: [
             header,
             heroEtaLabel,
@@ -164,7 +322,7 @@ final class PopoverViewController: NSViewController {
             graphHeader,
             graphView,
             detailsBox,
-            healthLabel,
+            healthBox,
             bottomLine,
             footer,
         ])
@@ -176,13 +334,13 @@ final class PopoverViewController: NSViewController {
         mainStack.setCustomSpacing(10, after: trioBox)
         mainStack.setCustomSpacing(4, after: graphHeader)
         mainStack.setCustomSpacing(8, after: graphView)
-        mainStack.setCustomSpacing(6, after: healthLabel)
+        mainStack.setCustomSpacing(8, after: detailsBox)
+        mainStack.setCustomSpacing(8, after: healthBox)
         mainStack.translatesAutoresizingMaskIntoConstraints = false
 
         root.addSubview(mainStack)
-
         NSLayoutConstraint.activate([
-            mainStack.topAnchor.constraint(equalTo: root.topAnchor, constant: 14),
+            mainStack.topAnchor.constraint(equalTo: root.topAnchor, constant: 13),
             mainStack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 14),
             mainStack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -14),
             mainStack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
@@ -192,19 +350,65 @@ final class PopoverViewController: NSViewController {
             graphHeader.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             graphView.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             detailsBox.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
-            healthLabel.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
+            healthBox.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             bottomLine.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             footer.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
         ])
+
+        applyStaticStrings()
     }
 
-    func update(snapshot s: BatterySnapshot, history: [PowerSample]) {
+    private func applyStaticStrings() {
+        let l10n = L10n(lang: currentLang)
+        trioNowTitle.stringValue = l10n.nowTitle
+        trioEmaTitle.stringValue = l10n.smoothedTitle
+        trioMacTitle.stringValue = l10n.macOSTitle
+        graphTitleLabel.stringValue = l10n.graphTitle
+        energyKeyLabel.stringValue = l10n.energyLeftKey
+        currentKeyLabel.stringValue = l10n.currentKey
+        voltageKeyLabel.stringValue = l10n.voltageKey
+        tempKeyLabel.stringValue = l10n.tempKey
+
+        healthSectionTitle.stringValue = l10n.healthSectionTitle
+        healthCapKey.stringValue = l10n.healthCapacityKey
+        healthWearKey.stringValue = l10n.healthWearKey
+        healthCyclesKey.stringValue = l10n.healthCyclesKey
+
+        let labels = l10n.intervalLabels
+        for i in 0..<labels.count {
+            intervalSegment.setLabel(labels[i], forSegment: i)
+        }
+        clearBtn.title = l10n.resetBtn
+        quitBtn.title = l10n.quitBtn
+    }
+
+    private func colorForCondition(_ cond: BatteryCondition) -> NSColor {
+        switch cond {
+        case .good: return .systemGreen
+        case .fair: return .systemOrange
+        case .serviceRecommended: return .systemRed
+        case .unknown: return .systemGray
+        }
+    }
+
+    func update(snapshot s: BatterySnapshot, history: [PowerSample], language: AppLanguage) {
+        currentLang = language
+        lastSnapshot = s
+        lastHistory = history
+
         guard isViewLoaded else { return }
+        langSegment.selectedSegment = language == .ru ? 0 : 1
+        applyStaticStrings()
+
+        let l10n = L10n(lang: language)
+
         guard s.isValid else {
-            statusLabel.stringValue = "Нет доступа к датчику"
+            statusLabel.stringValue = l10n.noSensor
             statusDot.layer?.backgroundColor = NSColor.systemGray.cgColor
             heroEtaLabel.stringValue = "—"
-            heroSubLabel.stringValue = "Не удалось прочитать AppleSmartBattery"
+            heroSubLabel.stringValue = l10n.noSensorSub
+            graphSummaryLabel.stringValue = l10n.graphSummaryEmpty
+            graphView.update(samples: history, l10n: l10n)
             return
         }
 
@@ -212,56 +416,76 @@ final class PopoverViewController: NSViewController {
         progressBar.doubleValue = Double(s.uiPercent)
 
         if s.fullyCharged && s.externalConnected {
-            statusLabel.stringValue = "Заряжен · от сети"
+            statusLabel.stringValue = l10n.chargedAC
             statusDot.layer?.backgroundColor = NSColor.systemGreen.cgColor
             heroEtaLabel.stringValue = "100%"
-            heroSubLabel.stringValue = "Подключён к адаптеру питания"
+            heroSubLabel.stringValue = l10n.pluggedInFullSub
             etaMacLabel.stringValue = "AC"
         } else if s.isCharging {
-            let adapt = s.adapterWatts.map { " (\($0) Вт)" } ?? ""
-            statusLabel.stringValue = "Зарядка\(adapt)"
+            statusLabel.stringValue = l10n.charging(s.adapterWatts)
             statusDot.layer?.backgroundColor = NSColor.systemGreen.cgColor
             let eta = s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes
             heroEtaLabel.stringValue = formatShortDuration(eta)
-            heroSubLabel.stringValue = "до 100% · сейчас \(formatRussianDuration(s.etaInstantMinutes))"
+            heroSubLabel.stringValue = l10n.toFullSub(s.etaInstantMinutes)
             etaMacLabel.stringValue = formatShortDuration(s.etaSystemMinutes)
         } else if s.externalConnected {
-            statusLabel.stringValue = "От сети (пауза зарядки)"
+            statusLabel.stringValue = l10n.onACNotCharging
             statusDot.layer?.backgroundColor = NSColor.systemBlue.cgColor
             heroEtaLabel.stringValue = "\(s.uiPercent)%"
-            heroSubLabel.stringValue = "Питание от адаптера"
+            heroSubLabel.stringValue = l10n.poweredByAdapter
             etaMacLabel.stringValue = "—"
         } else {
-            statusLabel.stringValue = "От батареи"
-            statusDot.layer?.backgroundColor = s.wattsSmoothed < 10 ? NSColor.systemTeal.cgColor : (s.wattsSmoothed < 20 ? NSColor.systemOrange.cgColor : NSColor.systemRed.cgColor)
+            statusLabel.stringValue = l10n.onBattery
+            let dotColor: NSColor = s.wattsSmoothed < 10 ? .systemTeal : (s.wattsSmoothed < 20 ? .systemOrange : .systemRed)
+            statusDot.layer?.backgroundColor = dotColor.cgColor
             let eta = s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes
             heroEtaLabel.stringValue = formatShortDuration(eta)
-            heroSubLabel.stringValue = "осталось · мгновенно \(formatRussianDuration(s.etaInstantMinutes))"
+            heroSubLabel.stringValue = l10n.remainingSub(s.etaInstantMinutes)
             etaMacLabel.stringValue = formatShortDuration(s.etaSystemMinutes)
         }
 
-        wattsNowLabel.stringValue = String(format: "%.1f Вт", s.wattsInstant)
-        wattsEmaLabel.stringValue = String(format: "%.1f Вт", s.wattsSmoothed)
+        wattsNowLabel.stringValue = l10n.fmtWatts(s.wattsInstant)
+        wattsEmaLabel.stringValue = l10n.fmtWatts(s.wattsSmoothed)
 
-        energyLabel.stringValue = String(format: "%.1f Вт·ч", s.remainingWh)
-        currentLabel.stringValue = "\(s.instantAmperageMa) мА"
-        voltageLabel.stringValue = String(format: "%.2f В", Double(s.voltageMv) / 1000.0)
+        energyLabel.stringValue = l10n.fmtWh(s.remainingWh)
+        currentLabel.stringValue = l10n.fmtMa(s.instantAmperageMa)
+        voltageLabel.stringValue = l10n.fmtVolts(s.voltageMv)
         tempLabel.stringValue = String(format: "%.1f°C", s.temperatureC)
-        healthLabel.stringValue = String(
-            format: "Здоровье %.1f%% (%d / %d мА·ч) · %d циклов",
-            s.healthPercent, s.rawMaxMah, s.designMah, s.cycleCount
-        )
+
+        // Battery Health card
+        let condColor = colorForCondition(s.condition)
+        healthBadgeDot.layer?.backgroundColor = condColor.cgColor
+        healthBadgeLabel.stringValue = l10n.conditionText(s.condition)
+        healthBadgeLabel.textColor = condColor
+        healthPercentLabel.stringValue = String(format: "%.1f%%", s.healthPercent)
+        healthBar.update(percent: s.healthPercent, color: condColor)
+
+        healthCapVal.stringValue = "\(s.rawMaxMah) / \(s.designMah) \(l10n.mahUnit)"
+        healthWearVal.stringValue = String(format: "%.1f%% (−%d %@)", s.wearPercent, s.lostMah, l10n.mahUnit)
+        healthCyclesVal.stringValue = "\(s.cycleCount) / 1000"
+        healthTipLabel.stringValue = l10n.conditionTip(s.condition)
 
         if !history.isEmpty {
             let ws = history.map(\.watts)
             let mn = ws.min() ?? 0
             let mx = ws.max() ?? 0
             let avg = ws.reduce(0, +) / Double(ws.count)
-            graphSummaryLabel.stringValue = String(format: "мин %.1f · ср %.1f · пик %.1f Вт", mn, avg, mx)
+            graphSummaryLabel.stringValue = l10n.graphSummary(min: mn, avg: avg, peak: mx)
         } else {
-            graphSummaryLabel.stringValue = "мин — · ср — · пик —"
+            graphSummaryLabel.stringValue = l10n.graphSummaryEmpty
         }
-        graphView.update(samples: history)
+        graphView.update(samples: history, l10n: l10n)
+    }
+
+    @objc private func languageChanged() {
+        let lang: AppLanguage = langSegment.selectedSegment == 0 ? .ru : .en
+        currentLang = lang
+        onLanguageChange?(lang)
+        if let snap = lastSnapshot {
+            update(snapshot: snap, history: lastHistory, language: lang)
+        } else {
+            applyStaticStrings()
+        }
     }
 
     @objc private func intervalChanged() {
@@ -287,29 +511,20 @@ final class PopoverViewController: NSViewController {
         return v
     }
 
-    private func makeMiniMetric(title: String, valueField: NSTextField) -> NSView {
-        let t = NSTextField(labelWithString: title)
-        t.font = .systemFont(ofSize: 9, weight: .semibold)
-        t.textColor = .secondaryLabelColor
-        t.alignment = .center
+    private func makeMiniMetric(titleField: NSTextField, valueField: NSTextField) -> NSView {
+        titleField.font = .systemFont(ofSize: 9, weight: .semibold)
+        titleField.textColor = .secondaryLabelColor
+        titleField.alignment = .center
 
-        valueField.font = .monospacedDigitSystemFont(ofSize: 13.5, weight: .semibold)
+        valueField.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         valueField.textColor = .labelColor
         valueField.alignment = .center
 
-        let st = NSStackView(views: [t, valueField])
+        let st = NSStackView(views: [titleField, valueField])
         st.orientation = .vertical
         st.alignment = .centerX
         st.spacing = 2
-        st.widthAnchor.constraint(greaterThanOrEqualToConstant: 78).isActive = true
         return st
-    }
-
-    private func makeKeyLabel(_ text: String) -> NSTextField {
-        let l = NSTextField(labelWithString: text)
-        l.font = .systemFont(ofSize: 10.5, weight: .regular)
-        l.textColor = .secondaryLabelColor
-        return l
     }
 
     private func makeSeparatorVertical() -> NSView {
