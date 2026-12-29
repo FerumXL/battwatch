@@ -47,11 +47,14 @@ struct L10n {
         }
         return t("осталось · мгновенно \(duration(instMins))", "remaining · instant \(duration(instMins))")
     }
-    func toFullSub(_ instMins: Int?, stable: Bool) -> String {
-        if stable {
-            return t("до 100% примерно · сейчас \(duration(instMins))", "approx. to 100% · now \(duration(instMins))")
+    func toFullSub(_ instMins: Int?, stable: Bool, hasAnyEta: Bool) -> String {
+        if !hasAnyEta {
+            return t("до полного заряда: расчёт (идёт дозарядка)…", "to full charge: calculating (finishing)…")
         }
-        return t("до 100% · сейчас \(duration(instMins))", "to 100% · now \(duration(instMins))")
+        if stable {
+            return t("до полного заряда (~5-мин окно) · сейчас \(duration(instMins))", "to full charge (5-min window) · now \(duration(instMins))")
+        }
+        return t("до полного заряда · мгновенно \(duration(instMins))", "to full charge · instant \(duration(instMins))")
     }
     var etaModeLabels: [String] {
         lang == .ru ? ["~Стаб.", "Точно"] : ["~Stable", "Exact"]
