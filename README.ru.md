@@ -1,10 +1,28 @@
-# BattWatch
+<p align="center">
+  <img src="docs/app-icon.png" width="112" height="112" alt="Иконка BattWatch" />
+</p>
 
-🇷🇺 Русский · 🇬🇧 [English version](README.md)
+<h1 align="center">BattWatch</h1>
+
+<p align="center">
+  🇷🇺 Русский · 🇬🇧 <a href="README.md">English version</a>
+</p>
 
 Лёгкое нативное **меню-бар приложение для macOS** на **Swift + AppKit + IOKit** (~400 КБ, без Xcode и без Electron).
 
-Показывает оставшееся время автономности и текущий расход в ваттах прямо рядом с часами (`1:22 · 16W`), опираясь напрямую на датчики `AppleSmartBattery`.
+Показывает оставшееся время автономности и текущий расход в ваттах прямо рядом с часами (`~1:25 · 10W`), опираясь напрямую на датчики `AppleSmartBattery`.
+
+## Скриншоты
+
+<p align="center">
+  <img src="docs/screenshot-ru-dark.png" width="265" alt="BattWatch тёмная тема RU" />
+  <img src="docs/screenshot-en-dark.png" width="265" alt="BattWatch тёмная тема EN" />
+  <img src="docs/screenshot-en-light.png" width="265" alt="BattWatch светлая тема EN" />
+</p>
+
+<p align="center">
+  <sub>Тёмная тема (RU) · Тёмная тема (EN) · Светлая тема (EN)</sub>
+</p>
 
 ## Скачать и установить (без команд и терминала)
 
