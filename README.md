@@ -37,3 +37,9 @@ CLI-утилита для быстрой проверки датчиков:
 bash build.sh
 ./build/battwatch-cli --watch
 ```
+
+## Авторы
+
+- [@FerumXL](https://github.com/FerumXL) — идея, постановка задачи и тестирование на Intel MacBook
+- **Antigravity** (Google DeepMind) — архитектура и реализация кода
+
