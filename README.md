@@ -8,9 +8,9 @@ Displays your real-time remaining battery life and live power draw right next to
 
 ## Download & Install (No Terminal Needed)
 
-- **One-click installer (easiest):** 👉 **[Download `BattWatch-1.2.0-macOS-x86_64.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.0-macOS-x86_64.pkg)** — open it, click **Continue → Install**; it installs into `/Applications/BattWatch.app` and **launches automatically**.
-- **Drag-and-drop:** 👉 **[Download `BattWatch-1.2.0-macOS-x86_64.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.0-macOS-x86_64.dmg)** — open it, drag **BattWatch** into **Applications**, and double-click to launch.
-- Also available on the [Releases page (`v1.2.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.2.0).
+- **One-click installer (easiest):** 👉 **[Download `BattWatch-1.2.1-macOS-x86_64.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.1-macOS-x86_64.pkg)** — open it, click **Continue → Install**; it installs into `/Applications/BattWatch.app` and **launches automatically**.
+- **Drag-and-drop:** 👉 **[Download `BattWatch-1.2.1-macOS-x86_64.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.1-macOS-x86_64.dmg)** — open it, drag **BattWatch** into **Applications**, and double-click to launch.
+- Also available on the [Releases page (`v1.2.1`)](https://github.com/FerumXL/battwatch/releases/tag/v1.2.1).
 
 > **First launch tip:** Since this app is not notarized with a paid Apple Developer ID, if macOS says the developer cannot be verified, **Right-click → Open → Open** once.
 >
