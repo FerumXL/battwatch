@@ -435,6 +435,7 @@ final class PopoverViewController: NSViewController {
         }
         let l10n = L10n(lang: currentLang)
         updateBtn.title = available ? "● \(l10n.updateBtnCheck)" : l10n.updateBtnCheck
+        updateBtn.toolTip = "v\(UpdateChecker.currentVersion)"
     }
 
     private func colorForCondition(_ cond: BatteryCondition) -> NSColor {
@@ -476,20 +477,30 @@ final class PopoverViewController: NSViewController {
             statusLabel.stringValue = l10n.chargedAC
             statusDot.layer?.backgroundColor = NSColor.systemGreen.cgColor
             heroEtaLabel.stringValue = "100%"
+            heroEtaLabel.textColor = .systemGreen
             heroSubLabel.stringValue = l10n.pluggedInFullSub
             etaMacLabel.stringValue = "AC"
         } else if s.isCharging {
             statusLabel.stringValue = l10n.charging(s.adapterWatts)
             statusDot.layer?.backgroundColor = NSColor.systemGreen.cgColor
-            let rawEta = stableMode ? (s.etaStableMinutes ?? s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes) : (s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes)
+            let rawEta: Int?
+            if s.uiPercent >= 80, let sys = s.etaSystemMinutes {
+                rawEta = sys
+            } else {
+                rawEta = stableMode
+                    ? (s.etaStableMinutes ?? s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes)
+                    : (s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes)
+            }
             let formatted = formatShortDuration(rawEta)
-            heroEtaLabel.stringValue = (stableMode && formatted != "—") ? "~\(formatted)" : formatted
-            heroSubLabel.stringValue = l10n.toFullSub(s.etaInstantMinutes, stable: stableMode)
+            heroEtaLabel.stringValue = (stableMode && formatted != "—") ? "~\(formatted)" : (formatted == "—" ? "⚡ \(s.uiPercent)%" : formatted)
+            heroEtaLabel.textColor = .systemGreen
+            heroSubLabel.stringValue = l10n.toFullSub(s.etaInstantMinutes, stable: stableMode, hasAnyEta: formatted != "—")
             etaMacLabel.stringValue = formatShortDuration(s.etaSystemMinutes)
         } else if s.externalConnected {
             statusLabel.stringValue = l10n.onACNotCharging
             statusDot.layer?.backgroundColor = NSColor.systemBlue.cgColor
             heroEtaLabel.stringValue = "\(s.uiPercent)%"
+            heroEtaLabel.textColor = .labelColor
             heroSubLabel.stringValue = l10n.poweredByAdapter
             etaMacLabel.stringValue = "—"
         } else {
@@ -499,12 +510,14 @@ final class PopoverViewController: NSViewController {
             let rawEta = stableMode ? (s.etaStableMinutes ?? s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes) : (s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes)
             let formatted = formatShortDuration(rawEta)
             heroEtaLabel.stringValue = (stableMode && formatted != "—") ? "~\(formatted)" : formatted
+            heroEtaLabel.textColor = .labelColor
             heroSubLabel.stringValue = l10n.remainingSub(s.etaInstantMinutes, stable: stableMode)
             etaMacLabel.stringValue = formatShortDuration(s.etaSystemMinutes)
         }
 
-        wattsNowLabel.stringValue = l10n.fmtWatts(s.wattsInstant)
-        wattsEmaLabel.stringValue = l10n.fmtWatts(s.wattsSmoothed)
+        let chargePrefix = s.isCharging ? "+" : ""
+        wattsNowLabel.stringValue = chargePrefix + l10n.fmtWatts(s.wattsInstant)
+        wattsEmaLabel.stringValue = chargePrefix + l10n.fmtWatts(s.wattsSmoothed)
 
         energyLabel.stringValue = l10n.fmtWh(s.remainingWh)
         currentLabel.stringValue = l10n.fmtMa(s.instantAmperageMa)
