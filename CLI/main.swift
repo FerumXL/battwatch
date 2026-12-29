@@ -48,8 +48,8 @@ func printSnapshot(_ s: BatterySnapshot) {
         print("До 100% (macOS):  \(formatRussianDuration(s.etaSystemMinutes))")
     }
 
-    print(String(format: "Здоровье:         %.1f%% (%d / %d мА·ч, циклов: %d, темп.: %.1f°C)",
-                 s.healthPercent, s.rawMaxMah, s.designMah, s.cycleCount, s.temperatureC))
+    print(String(format: "Здоровье:         %.0f%% (%d / %d мА·ч, датчик: %d мА·ч, циклов: %d/%d, темп.: %.1f°C)",
+                 s.healthPercent, s.healthMaxMah, s.designMah, s.rawMaxMah, s.cycleCount, s.designCycleCount, s.temperatureC))
 }
 
 if watchMode {
