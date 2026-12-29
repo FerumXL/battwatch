@@ -149,17 +149,22 @@ struct L10n {
         }
     }
 
-    func conditionTip(_ cond: BatteryCondition) -> String {
+    func conditionTip(_ cond: BatteryCondition, rawFccMah: Int) -> String {
+        let note: String
         switch cond {
         case .good:
-            return t("Батарея в отличной форме.", "Battery is in great shape.")
+            note = t("Батарея в отличной форме.", "Battery is in great shape.")
         case .fair:
-            return t("Ёмкость снижена, но работать можно комфортно.", "Reduced capacity, still fine for daily use.")
+            note = t("Ёмкость снижена, но работать можно комфортно.", "Reduced capacity, still fine for daily use.")
         case .serviceRecommended:
-            return t("Сильный износ — лучше держать зарядку рядом или заменить.", "Noticeable wear — consider servicing or keeping plugged in.")
+            note = t("Сильный износ — лучше держать зарядку рядом или заменить.", "Noticeable wear — consider servicing or keeping plugged in.")
         case .unknown:
-            return t("Ожидание данных от контроллера.", "Waiting for battery controller data.")
+            note = t("Ожидание данных от контроллера.", "Waiting for battery controller data.")
         }
+        if rawFccMah > 0 {
+            return note + t(" (датчик сейчас: \(rawFccMah) мА·ч)", " (live sensor: \(rawFccMah) mAh)")
+        }
+        return note
     }
 
     // Footer controls
