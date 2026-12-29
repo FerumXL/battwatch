@@ -17,6 +17,11 @@ struct PowerSample: Codable {
     let isPluggedIn: Bool
 }
 
+struct HealthSample: Codable {
+    let timestamp: TimeInterval
+    let fccMah: Int
+}
+
 struct BatterySnapshot {
     let timestamp: Date
     let isValid: Bool
@@ -25,7 +30,9 @@ struct BatterySnapshot {
     let uiPercent: Int
     let rawCurrentMah: Int
     let rawMaxMah: Int
+    let healthMaxMah: Int         // stabilized full-charge capacity (no ±1% bouncing)
     let designMah: Int
+    let designCycleCount: Int
 
     // Electrical metrics
     let voltageMv: Int
@@ -93,7 +100,9 @@ struct BatterySnapshot {
             uiPercent: 0,
             rawCurrentMah: 0,
             rawMaxMah: 0,
+            healthMaxMah: 0,
             designMah: 0,
+            designCycleCount: 1000,
             voltageMv: 0,
             amperageMa: 0,
             instantAmperageMa: 0,
@@ -144,6 +153,12 @@ final class BatteryMonitor {
     private var lastModeWasCharging: Bool?
     private let emaAlpha: Double = 0.22 // smooths brief 1–2s spikes while tracking load shifts
 
+    // Health stability state: uses NominalChargeCapacity when available,
+    // otherwise smoothed/median AppleRawMaxCapacity persisted across sessions
+    private var healthSamples: [HealthSample] = []
+    private let maxHealthWindowSeconds: TimeInterval = 7 * 24 * 3600 // 7 days
+    private var lastHealthSampleTs: TimeInterval = 0
+    private var lastDisplayedHealthPercent: Int?
     // Stable ETA state: 5-minute trimmed-median window + slow EMA + hysteresis deadband
     private var stableCurrentWindow: [(ts: TimeInterval, ampMa: Double)] = []
     private let stableWindowSeconds: TimeInterval = 300 // 5 minutes
@@ -218,7 +233,9 @@ final class BatteryMonitor {
         let rawMax = intValue(from: dict, key: "AppleRawMaxCapacity")
             ?? intValue(from: dict, key: "MaxCapacity")
             ?? 0
+        let nominalMax = intValue(from: dict, key: "NominalChargeCapacity")
         let designMah = intValue(from: dict, key: "DesignCapacity") ?? rawMax
+        let designCycleCount = intValue(from: dict, key: "DesignCycleCount9C") ?? 1000
 
         let voltageMv = intValue(from: dict, key: "Voltage") ?? 0
         let avgAmp = signedInt64(from: dict, key: "Amperage") ?? 0
@@ -239,9 +256,46 @@ final class BatteryMonitor {
 
         let computedPercent = rawMax > 0 ? Int((Double(rawCurrent) / Double(rawMax) * 100.0).rounded()) : 0
         let uiPercent = ps.uiPercent ?? max(0, min(100, computedPercent))
-        let healthPercent = designMah > 0 ? (Double(rawMax) / Double(designMah) * 100.0) : 0.0
-        let wearPercent = max(0.0, 100.0 - healthPercent)
-        let lostMah = max(0, designMah - rawMax)
+
+        // Prefer NominalChargeCapacity (smoothed by hardware) when available;
+        // otherwise maintain a persistent median of AppleRawMaxCapacity so Intel
+        // gas-gauge drift (±30–60 mAh) doesn't bounce health between 77% and 78%.
+        let liveHealthSourceMah = (nominalMax != nil && nominalMax! > 0) ? nominalMax! : rawMax
+        let nowTsForHealth = Date().timeIntervalSince1970
+        if recordHistory && liveHealthSourceMah > 0 && (nowTsForHealth - lastHealthSampleTs >= 60.0 || healthSamples.isEmpty) {
+            healthSamples.append(HealthSample(timestamp: nowTsForHealth, fccMah: liveHealthSourceMah))
+            lastHealthSampleTs = nowTsForHealth
+            let cutoff = nowTsForHealth - maxHealthWindowSeconds
+            healthSamples = healthSamples.filter { $0.timestamp >= cutoff }
+            if healthSamples.count > 200 {
+                healthSamples.removeFirst(healthSamples.count - 200)
+            }
+            saveHealthSamples()
+        }
+
+        let stableHealthMah: Int
+        if let nom = nominalMax, nom > 0 {
+            stableHealthMah = nom
+        } else if healthSamples.count >= 3 {
+            let sorted = healthSamples.map(\.fccMah).sorted()
+            stableHealthMah = sorted[sorted.count / 2]
+        } else {
+            stableHealthMah = liveHealthSourceMah
+        }
+
+        let rawHealthPct = designMah > 0 ? (Double(stableHealthMah) / Double(designMah) * 100.0) : 0.0
+        let clampedHealthPct = max(0.0, min(100.0, rawHealthPct))
+        let displayHealthPct: Double
+        if let prevInt = lastDisplayedHealthPercent, abs(clampedHealthPct - Double(prevInt)) < 0.9 {
+            displayHealthPct = Double(prevInt)
+        } else {
+            let roundedInt = Int(clampedHealthPct.rounded())
+            lastDisplayedHealthPercent = roundedInt
+            displayHealthPct = Double(roundedInt)
+        }
+
+        let wearPercent = max(0.0, 100.0 - displayHealthPct)
+        let lostMah = max(0, designMah - stableHealthMah)
         let permFail = (intValue(from: dict, key: "PermanentFailureStatus") ?? 0) != 0
         let sysCond = ps.healthCondition
         let condition: BatteryCondition
@@ -249,11 +303,11 @@ final class BatteryMonitor {
             condition = .serviceRecommended
         } else if let raw = sysCond?.lowercased(), raw.contains("service") || raw.contains("replace") || raw.contains("poor") {
             condition = .serviceRecommended
-        } else if healthPercent <= 0 {
+        } else if displayHealthPct <= 0 {
             condition = .unknown
-        } else if healthPercent < 75.0 || cycleCount >= 1000 {
+        } else if displayHealthPct < 75.0 || cycleCount >= designCycleCount {
             condition = .serviceRecommended
-        } else if healthPercent < 85.0 || cycleCount >= 700 {
+        } else if displayHealthPct < 85.0 || cycleCount >= Int(Double(designCycleCount) * 0.7) {
             condition = .fair
         } else {
             condition = .good
@@ -376,7 +430,9 @@ final class BatteryMonitor {
             uiPercent: uiPercent,
             rawCurrentMah: rawCurrent,
             rawMaxMah: rawMax,
+            healthMaxMah: stableHealthMah,
             designMah: designMah,
+            designCycleCount: designCycleCount,
             voltageMv: voltageMv,
             amperageMa: avgAmp,
             instantAmperageMa: instAmp,
@@ -389,7 +445,7 @@ final class BatteryMonitor {
             adapterWatts: adapterWatts,
             cycleCount: cycleCount,
             temperatureC: temperatureC,
-            healthPercent: healthPercent,
+            healthPercent: displayHealthPct,
             wearPercent: wearPercent,
             lostMah: lostMah,
             condition: condition,
@@ -451,16 +507,39 @@ final class BatteryMonitor {
         history.removeAll()
     }
 
-    private var historyFileURL: URL {
+    private var appSupportDir: URL {
         let fm = FileManager.default
         let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         let dir = appSupport.appendingPathComponent("BattWatch", isDirectory: true)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("history.json")
+        return dir
+    }
+
+    private var historyFileURL: URL {
+        appSupportDir.appendingPathComponent("history.json")
+    }
+
+    private var healthFileURL: URL {
+        appSupportDir.appendingPathComponent("health.json")
+    }
+
+    private func loadHealthSamples() {
+        guard let data = try? Data(contentsOf: healthFileURL),
+              let decoded = try? JSONDecoder().decode([HealthSample].self, from: data)
+        else { return }
+        let cutoff = Date().timeIntervalSince1970 - maxHealthWindowSeconds
+        healthSamples = decoded.filter { $0.timestamp >= cutoff }
+        lastHealthSampleTs = healthSamples.last?.timestamp ?? 0
+    }
+
+    private func saveHealthSamples() {
+        guard let data = try? JSONEncoder().encode(healthSamples) else { return }
+        try? data.write(to: healthFileURL, options: .atomic)
     }
 
     func loadHistory() {
+        loadHealthSamples()
         let url = historyFileURL
         guard let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode([PowerSample].self, from: data)
