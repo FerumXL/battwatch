@@ -16,7 +16,12 @@ if [[ ! -d "$APP" ]]; then
 fi
 
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
-ARCH="$(uname -m)"
+ARCHS="$(lipo -archs "$APP/Contents/MacOS/BattWatch" 2>/dev/null || uname -m)"
+if [[ "$ARCHS" == *"x86_64"* && "$ARCHS" == *"arm64"* ]]; then
+  ARCH="universal"
+else
+  ARCH="$(uname -m)"
+fi
 BASENAME="BattWatch-${VERSION}-macOS-${ARCH}"
 
 rm -rf "$OUT_DIR" "$WORK_DIR"
