@@ -1,0 +1,144 @@
+import Foundation
+
+enum AppLanguage: String {
+    case ru
+    case en
+
+    static let defaultsKey = "battwatch.language"
+
+    static func loadInitial() -> AppLanguage {
+        if let saved = UserDefaults.standard.string(forKey: defaultsKey),
+           let lang = AppLanguage(rawValue: saved) {
+            return lang
+        }
+        let preferred = Locale.preferredLanguages.first?.lowercased() ?? "en"
+        return preferred.hasPrefix("ru") ? .ru : .en
+    }
+
+    func save() {
+        UserDefaults.standard.set(rawValue, forKey: Self.defaultsKey)
+    }
+}
+
+struct L10n {
+    let lang: AppLanguage
+
+    private func t(_ ru: String, _ en: String) -> String {
+        lang == .ru ? ru : en
+    }
+
+    // Status
+    var noSensor: String { t("Нет доступа к датчику", "Sensor unavailable") }
+    var noSensorSub: String { t("Не удалось прочитать AppleSmartBattery", "Could not read AppleSmartBattery") }
+    var chargedAC: String { t("Заряжен · от сети", "Charged · AC") }
+    var pluggedInFullSub: String { t("Подключён к адаптеру питания", "Connected to power adapter") }
+    func charging(_ watts: Int?) -> String {
+        if let w = watts { return t("Зарядка (\(w) Вт)", "Charging (\(w) W)") }
+        return t("Зарядка", "Charging")
+    }
+    var onACNotCharging: String { t("От сети (пауза зарядки)", "On AC (not charging)") }
+    var poweredByAdapter: String { t("Питание от адаптера", "Running on power adapter") }
+    var onBattery: String { t("От батареи", "On Battery") }
+
+    // Hero subtitle
+    func remainingSub(_ instMins: Int?) -> String {
+        t("осталось · мгновенно \(duration(instMins))", "remaining · instant \(duration(instMins))")
+    }
+    func toFullSub(_ instMins: Int?) -> String {
+        t("до 100% · сейчас \(duration(instMins))", "to 100% · now \(duration(instMins))")
+    }
+
+    // Trio metrics
+    var nowTitle: String { t("СЕЙЧАС", "NOW") }
+    var smoothedTitle: String { t("СГЛАЖЕННО", "SMOOTHED") }
+    var macOSTitle: String { t("ПО macOS", "macOS EST.") }
+
+    // Units
+    var wattsUnit: String { t("Вт", "W") }
+    var whUnit: String { t("Вт·ч", "Wh") }
+    var mahUnit: String { t("мА·ч", "mAh") }
+    var maUnit: String { t("мА", "mA") }
+    var vUnit: String { t("В", "V") }
+
+    func fmtWatts(_ w: Double) -> String { String(format: "%.1f %@", w, wattsUnit) }
+    func fmtWh(_ wh: Double) -> String { String(format: "%.1f %@", wh, whUnit) }
+    func fmtMa(_ ma: Int64) -> String { "\(ma) \(maUnit)" }
+    func fmtVolts(_ mv: Int) -> String { String(format: "%.2f %@", Double(mv) / 1000.0, vUnit) }
+
+    func duration(_ minutes: Int?) -> String {
+        guard let m = minutes, m > 0, m < 48 * 60 else {
+            return t("расчёт…", "calculating…")
+        }
+        let h = m / 60
+        let rem = m % 60
+        if lang == .ru {
+            return h == 0 ? "\(rem) мин" : "\(h) ч \(rem) мин"
+        } else {
+            return h == 0 ? "\(rem) min" : "\(h)h \(rem)m"
+        }
+    }
+
+    // Graph
+    var graphTitle: String { t("Расход за последний час", "Power draw (last hour)") }
+    var graphCollecting: String { t("Собираю данные для графика…", "Collecting power samples…") }
+    var graphNow: String { t("сейчас", "now") }
+    func graphSpan(minutes: Int) -> String {
+        lang == .ru ? "−\(minutes) мин" : "−\(minutes)m"
+    }
+    var graphSummaryEmpty: String {
+        t("мин — · ср — · пик —", "min — · avg — · peak —")
+    }
+    func graphSummary(min: Double, avg: Double, peak: Double) -> String {
+        if lang == .ru {
+            return String(format: "мин %.1f · ср %.1f · пик %.1f Вт", min, avg, peak)
+        } else {
+            return String(format: "min %.1f · avg %.1f · peak %.1f W", min, avg, peak)
+        }
+    }
+
+    // Electrical details
+    var energyLeftKey: String { t("Осталось", "Energy left") }
+    var currentKey: String { t("Ток", "Current") }
+    var voltageKey: String { t("Напряжение", "Voltage") }
+    var tempKey: String { t("Температура", "Temperature") }
+
+    // Battery Health section
+    var healthSectionTitle: String { t("Состояние батареи", "Battery Health") }
+    var healthCapacityKey: String { t("Ёмкость", "Capacity") }
+    var healthWearKey: String { t("Износ", "Wear") }
+    var healthCyclesKey: String { t("Циклы", "Cycles") }
+    var healthDesignKey: String { t("Паспорт", "Design") }
+
+    func conditionText(_ cond: BatteryCondition) -> String {
+        switch cond {
+        case .good:
+            return t("Нормальное", "Good")
+        case .fair:
+            return t("Умеренный износ", "Fair")
+        case .serviceRecommended:
+            return t("Нужна замена", "Service Recommended")
+        case .unknown:
+            return t("Неизвестно", "Unknown")
+        }
+    }
+
+    func conditionTip(_ cond: BatteryCondition) -> String {
+        switch cond {
+        case .good:
+            return t("Батарея в отличной форме.", "Battery is in great shape.")
+        case .fair:
+            return t("Ёмкость снижена, но работать можно комфортно.", "Reduced capacity, still fine for daily use.")
+        case .serviceRecommended:
+            return t("Сильный износ — лучше держать зарядку рядом или заменить.", "Noticeable wear — consider servicing or keeping plugged in.")
+        case .unknown:
+            return t("Ожидание данных от контроллера.", "Waiting for battery controller data.")
+        }
+    }
+
+    // Footer controls
+    var intervalLabels: [String] {
+        lang == .ru ? ["2с", "5с", "10с"] : ["2s", "5s", "10s"]
+    }
+    var resetBtn: String { t("Сброс", "Reset") }
+    var quitBtn: String { t("Выход", "Quit") }
+}
