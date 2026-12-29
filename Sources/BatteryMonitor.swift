@@ -53,10 +53,11 @@ struct BatterySnapshot {
     // Time estimates in minutes (nil when unavailable / calculating)
     let etaInstantMinutes: Int?
     let etaSmoothedMinutes: Int?
+    let etaStableMinutes: Int?   // trimmed-median + slow EMA + rounded + hysteresis
     let etaSystemMinutes: Int?
 
-    // Menu bar helper text, e.g. "2:45 · 14W"
-    var menuBarTitle: String {
+    // Menu bar helper text, e.g. "~1:20 · 16W" (stable) or "1:22 · 16W" (exact)
+    func menuBarTitle(stableMode: Bool) -> String {
         guard isValid else { return "— · —W" }
 
         let w = Int(wattsSmoothed.rounded())
@@ -64,14 +65,25 @@ struct BatterySnapshot {
             return "100% · AC"
         }
         if isCharging {
-            let eta = formatShortDuration(etaSmoothedMinutes ?? etaSystemMinutes)
-            return eta == "—" ? "⚡ \(uiPercent)% · +\(w)W" : "⚡ \(eta) · +\(w)W"
+            let rawEta = stableMode ? (etaStableMinutes ?? etaSmoothedMinutes ?? etaSystemMinutes) : (etaSmoothedMinutes ?? etaSystemMinutes)
+            let eta = formatShortDuration(rawEta)
+            if eta == "—" { return "⚡ \(uiPercent)% · +\(w)W" }
+            let prefix = stableMode ? "⚡ ~" : "⚡ "
+            return "\(prefix)\(eta) · +\(w)W"
         }
         if externalConnected {
             return "\(uiPercent)% · \(w)W"
         }
-        let eta = formatShortDuration(etaSmoothedMinutes ?? etaInstantMinutes ?? etaSystemMinutes)
-        return "\(eta) · \(w)W"
+        let rawEta = stableMode
+            ? (etaStableMinutes ?? etaSmoothedMinutes ?? etaInstantMinutes ?? etaSystemMinutes)
+            : (etaSmoothedMinutes ?? etaInstantMinutes ?? etaSystemMinutes)
+        let eta = formatShortDuration(rawEta)
+        let prefix = (stableMode && eta != "—") ? "~" : ""
+        return "\(prefix)\(eta) · \(w)W"
+    }
+
+    var menuBarTitle: String {
+        menuBarTitle(stableMode: true)
     }
 
     static func empty() -> BatterySnapshot {
@@ -101,6 +113,7 @@ struct BatterySnapshot {
             systemConditionRaw: nil,
             etaInstantMinutes: nil,
             etaSmoothedMinutes: nil,
+            etaStableMinutes: nil,
             etaSystemMinutes: nil
         )
     }
@@ -125,11 +138,18 @@ final class BatteryMonitor {
     private(set) var history: [PowerSample] = []
     private let maxHistorySeconds: TimeInterval = 3600 // 1 hour
 
-    // EMA state for smoothed power & current
+    // EMA state for responsive smoothed power & current
     private var emaAmperageMa: Double?
     private var emaWatts: Double?
     private var lastModeWasCharging: Bool?
     private let emaAlpha: Double = 0.22 // smooths brief 1–2s spikes while tracking load shifts
+
+    // Stable ETA state: 5-minute trimmed-median window + slow EMA + hysteresis deadband
+    private var stableCurrentWindow: [(ts: TimeInterval, ampMa: Double)] = []
+    private let stableWindowSeconds: TimeInterval = 300 // 5 minutes
+    private var slowEmaAmperageMa: Double?
+    private let slowEmaAlpha: Double = 0.045
+    private var lastDisplayedStableEta: Int?
 
     private func signedInt64(from dict: NSDictionary, key: String) -> Int64? {
         guard let num = dict[key] as? NSNumber else { return nil }
@@ -246,10 +266,13 @@ final class BatteryMonitor {
         let wattsInstant = (Double(voltageMv) * activeAmpAbs) / 1_000_000.0
         let remainingWh = (Double(rawCurrent) * Double(voltageMv)) / 1_000_000.0
 
-        // Reset EMA when switching between battery & charger so estimates don't smear across modes
+        // Reset smoothing state when switching between battery & charger
         if lastModeWasCharging != nil && lastModeWasCharging != isCharging {
             emaAmperageMa = nil
             emaWatts = nil
+            slowEmaAmperageMa = nil
+            stableCurrentWindow.removeAll()
+            lastDisplayedStableEta = nil
         }
         lastModeWasCharging = isCharging
 
@@ -264,16 +287,31 @@ final class BatteryMonitor {
             } else {
                 emaWatts = wattsInstant
             }
+            if let prevSlow = slowEmaAmperageMa {
+                slowEmaAmperageMa = slowEmaAlpha * activeAmpAbs + (1.0 - slowEmaAlpha) * prevSlow
+            } else {
+                slowEmaAmperageMa = activeAmpAbs
+            }
+            if recordHistory {
+                let ts = Date().timeIntervalSince1970
+                stableCurrentWindow.append((ts: ts, ampMa: activeAmpAbs))
+                let cut = ts - stableWindowSeconds
+                if let idx = stableCurrentWindow.firstIndex(where: { $0.ts >= cut }), idx > 0 {
+                    stableCurrentWindow.removeFirst(idx)
+                }
+            }
         } else if emaWatts == nil {
             emaWatts = wattsInstant
         }
 
         let smoothedWatts = emaWatts ?? wattsInstant
         let smoothedAmp = emaAmperageMa ?? activeAmpAbs
+        let stableAmp = computeStableCurrent(fallback: slowEmaAmperageMa ?? smoothedAmp)
 
         // Calculate ETAs (use mAh / mA to avoid voltage-sag error)
         var etaInstant: Int?
         var etaSmoothed: Int?
+        var etaStable: Int?
         var etaSystem: Int?
 
         if !externalConnected && !isCharging {
@@ -284,6 +322,10 @@ final class BatteryMonitor {
             if smoothedAmp >= 50 && rawCurrent > 0 {
                 let mins = Int(((Double(rawCurrent) / smoothedAmp) * 60.0).rounded())
                 if mins > 0 && mins < 48 * 60 { etaSmoothed = mins }
+            }
+            if stableAmp >= 50 && rawCurrent > 0 {
+                let rawMins = (Double(rawCurrent) / stableAmp) * 60.0
+                etaStable = stabilizeEta(rawMinutes: rawMins)
             }
             if let sys = intValue(from: dict, key: "AvgTimeToEmpty"), sys > 0, sys < 65535, sys < 48 * 60 {
                 etaSystem = sys
@@ -299,6 +341,10 @@ final class BatteryMonitor {
             if smoothedAmp >= 50 && remainingToFull > 0 {
                 let mins = Int(((Double(remainingToFull) / smoothedAmp) * 60.0).rounded())
                 if mins > 0 && mins < 24 * 60 { etaSmoothed = mins }
+            }
+            if stableAmp >= 50 && remainingToFull > 0 {
+                let rawMins = (Double(remainingToFull) / stableAmp) * 60.0
+                etaStable = stabilizeEta(rawMinutes: rawMins)
             }
             if let sys = intValue(from: dict, key: "AvgTimeToFull"), sys > 0, sys < 65535, sys < 24 * 60 {
                 etaSystem = sys
@@ -350,13 +396,55 @@ final class BatteryMonitor {
             systemConditionRaw: sysCond,
             etaInstantMinutes: etaInstant,
             etaSmoothedMinutes: etaSmoothed,
+            etaStableMinutes: etaStable,
             etaSystemMinutes: etaSystem
         )
+    }
+
+    private func computeStableCurrent(fallback: Double) -> Double {
+        let count = stableCurrentWindow.count
+        guard count >= 4 else { return fallback }
+
+        let sorted = stableCurrentWindow.map(\.ampMa).sorted()
+        // Drop extreme 15% top/bottom spikes so brief CPU bursts don't jerk ETA around
+        let trim = count >= 8 ? max(1, Int(Double(count) * 0.15)) : 0
+        let slice = Array(sorted[trim..<(count - trim)])
+        let trimmedMean = slice.reduce(0.0, +) / Double(slice.count)
+        let slow = slowEmaAmperageMa ?? trimmedMean
+        return 0.65 * trimmedMean + 0.35 * slow
+    }
+
+    private func stabilizeEta(rawMinutes: Double) -> Int? {
+        guard rawMinutes.isFinite, rawMinutes > 0, rawMinutes < 48 * 60 else { return nil }
+
+        // Adaptive rounding: calm approximate increments
+        let step: Double
+        if rawMinutes < 60 {
+            step = 5.0
+        } else if rawMinutes < 180 {
+            step = 10.0
+        } else {
+            step = 15.0
+        }
+        let rounded = max(1, Int((rawMinutes / step).rounded() * step))
+
+        // Hysteresis deadband prevents flipping back and forth (e.g. 1:20 <-> 1:30)
+        if let prev = lastDisplayedStableEta {
+            let threshold = rawMinutes < 60 ? 4.0 : 8.0
+            if abs(rawMinutes - Double(prev)) < threshold {
+                return prev
+            }
+        }
+        lastDisplayedStableEta = rounded
+        return rounded
     }
 
     func resetSmoothing() {
         emaAmperageMa = nil
         emaWatts = nil
+        slowEmaAmperageMa = nil
+        stableCurrentWindow.removeAll()
+        lastDisplayedStableEta = nil
     }
 
     func clearHistory() {
@@ -379,6 +467,20 @@ final class BatteryMonitor {
         else { return }
         let cutoff = Date().timeIntervalSince1970 - maxHistorySeconds
         history = decoded.filter { $0.timestamp >= cutoff }
+
+        // Seed 5-min stable window from recent history so ETA stays calm right after restart
+        let windowCutoff = Date().timeIntervalSince1970 - stableWindowSeconds
+        let recent = history.filter { $0.timestamp >= windowCutoff && $0.watts > 0.2 }
+        if let last = recent.last {
+            let matching = recent.filter { $0.isCharging == last.isCharging }
+            // Approximate mA from watts using nominal ~11.4V (quickly replaced by live IOKit samples)
+            stableCurrentWindow = matching.map { (ts: $0.timestamp, ampMa: ($0.watts / 11.4) * 1000.0) }
+            lastModeWasCharging = last.isCharging
+            let avg = stableCurrentWindow.map(\.ampMa).reduce(0.0, +) / Double(max(1, stableCurrentWindow.count))
+            if avg > 10 {
+                slowEmaAmperageMa = avg
+            }
+        }
     }
 
     func saveHistory() {
