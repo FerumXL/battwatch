@@ -227,14 +227,43 @@ final class BatteryMonitor {
 
         let ps = readPowerSourceSummary()
 
-        let rawCurrent = intValue(from: dict, key: "AppleRawCurrentCapacity")
-            ?? intValue(from: dict, key: "CurrentCapacity")
-            ?? 0
-        let rawMax = intValue(from: dict, key: "AppleRawMaxCapacity")
-            ?? intValue(from: dict, key: "MaxCapacity")
-            ?? 0
+        let batteryData = dict["BatteryData"] as? NSDictionary
+
+        let candidateRawCurrent = intValue(from: dict, key: "AppleRawCurrentCapacity")
+        let candidateLegacyCurrent = intValue(from: dict, key: "CurrentCapacity")
+        let candidateRawMax = intValue(from: dict, key: "AppleRawMaxCapacity")
+        let candidateLegacyMax = intValue(from: dict, key: "MaxCapacity")
+
+        // On Apple Silicon, CurrentCapacity/MaxCapacity are percentages (0–100),
+        // while AppleRaw*Capacity and NominalChargeCapacity are in mAh.
         let nominalMax = intValue(from: dict, key: "NominalChargeCapacity")
-        let designMah = intValue(from: dict, key: "DesignCapacity") ?? rawMax
+            ?? batteryData.flatMap { intValue(from: $0, key: "NominalChargeCapacity") }
+
+        let rawMax: Int
+        if let m = candidateRawMax, m > 200 {
+            rawMax = m
+        } else if let m = candidateLegacyMax, m > 200 {
+            rawMax = m
+        } else if let n = nominalMax, n > 200 {
+            rawMax = n
+        } else {
+            rawMax = 0
+        }
+
+        let rawCurrent: Int
+        if let c = candidateRawCurrent, c > 0, (rawMax == 0 || c <= rawMax * 2) {
+            rawCurrent = c
+        } else if let m = candidateLegacyMax, m > 200, let c = candidateLegacyCurrent {
+            rawCurrent = c
+        } else if let pct = ps.uiPercent ?? candidateLegacyCurrent, rawMax > 0, pct <= 100 {
+            rawCurrent = Int((Double(rawMax) * Double(pct) / 100.0).rounded())
+        } else {
+            rawCurrent = 0
+        }
+
+        let designMah = intValue(from: dict, key: "DesignCapacity")
+            ?? batteryData.flatMap { intValue(from: $0, key: "DesignCapacity") }
+            ?? rawMax
         let designCycleCount = intValue(from: dict, key: "DesignCycleCount9C") ?? 1000
 
         let voltageMv = intValue(from: dict, key: "Voltage") ?? 0
