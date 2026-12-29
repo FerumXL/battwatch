@@ -1,16 +1,27 @@
 import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private static let stableModeKey = "battwatch.stableMode"
+
     private let monitor = BatteryMonitor()
+    private let updater = UpdateChecker()
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private let popoverVC = PopoverViewController()
     private var language: AppLanguage = AppLanguage.loadInitial()
+    private var stableMode: Bool = {
+        if UserDefaults.standard.object(forKey: stableModeKey) == nil {
+            return true
+        }
+        return UserDefaults.standard.bool(forKey: stableModeKey)
+    }()
 
     private var timer: Timer?
+    private var updateTimer: Timer?
     private var sampleInterval: TimeInterval = 2.0
     private var tickCount: Int = 0
     private var eventMonitor: Any?
+    private var pendingRelease: ReleaseInfo?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -26,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         popover.behavior = .transient
         popover.animates = true
-        popoverVC.configure(initialLanguage: language)
+        popoverVC.configure(initialLanguage: language, initialStableMode: stableMode)
         popover.contentViewController = popoverVC
 
         popoverVC.onLanguageChange = { [weak self] lang in
@@ -34,24 +45,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.language = lang
             lang.save()
         }
+        popoverVC.onEtaModeChange = { [weak self] isStable in
+            guard let self = self else { return }
+            self.stableMode = isStable
+            UserDefaults.standard.set(isStable, forKey: Self.stableModeKey)
+            self.pollBattery(record: false)
+        }
         popoverVC.onIntervalChange = { [weak self] interval in
             guard let self = self else { return }
             self.sampleInterval = interval
             self.restartTimer()
+        }
+        popoverVC.onCheckUpdate = { [weak self] in
+            guard let self = self else { return }
+            if let release = self.pendingRelease {
+                self.promptForUpdate(release)
+            } else {
+                self.checkForUpdates(userInitiated: true)
+            }
         }
         popoverVC.onClearHistory = { [weak self] in
             guard let self = self else { return }
             self.monitor.clearHistory()
             self.monitor.resetSmoothing()
             self.monitor.saveHistory()
-            self.pollBattery()
+            self.pollBattery(record: true)
         }
         popoverVC.onQuit = {
             NSApp.terminate(nil)
         }
 
-        pollBattery()
+        pollBattery(record: true)
         restartTimer()
+
+        // Quiet background update checks (once shortly after launch, then every 6 hours)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8.0) { [weak self] in
+            self?.checkForUpdates(userInitiated: false)
+        }
+        let ut = Timer(timeInterval: 6 * 3600, target: self, selector: #selector(periodicUpdateCheck), userInfo: nil, repeats: true)
+        ut.tolerance = 300
+        RunLoop.main.add(ut, forMode: .common)
+        updateTimer = ut
 
         // Open the panel right away when the user clicks the app icon to launch
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
@@ -66,29 +100,106 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
+        updateTimer?.invalidate()
         removeEventMonitor()
         monitor.saveHistory()
     }
 
     private func restartTimer() {
         timer?.invalidate()
-        let t = Timer(timeInterval: sampleInterval, target: self, selector: #selector(pollBattery), userInfo: nil, repeats: true)
+        let t = Timer(timeInterval: sampleInterval, target: self, selector: #selector(timerTick), userInfo: nil, repeats: true)
         t.tolerance = sampleInterval * 0.2 // friendly to CPU sleep coalescing
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
 
-    @objc private func pollBattery() {
-        let snap = monitor.sample(recordHistory: true)
+    @objc private func timerTick() {
+        pollBattery(record: true)
+    }
+
+    @objc private func periodicUpdateCheck() {
+        checkForUpdates(userInitiated: false)
+    }
+
+    private func pollBattery(record: Bool) {
+        let snap = monitor.sample(recordHistory: record)
         if let button = statusItem.button {
-            button.title = snap.menuBarTitle
+            button.title = snap.menuBarTitle(stableMode: stableMode)
         }
         if popover.isShown {
-            popoverVC.update(snapshot: snap, history: monitor.history, language: language)
+            popoverVC.update(snapshot: snap, history: monitor.history, language: language, stableMode: stableMode)
         }
-        tickCount += 1
-        if tickCount % 15 == 0 {
-            monitor.saveHistory()
+        if record {
+            tickCount += 1
+            if tickCount % 15 == 0 {
+                monitor.saveHistory()
+            }
+        }
+    }
+
+    private func checkForUpdates(userInitiated: Bool) {
+        let l10n = L10n(lang: language)
+        if userInitiated {
+            popoverVC.setUpdateStatus(text: l10n.updateChecking, color: .secondaryLabelColor, available: pendingRelease != nil)
+        }
+
+        updater.checkForUpdates { [weak self] result in
+            guard let self = self else { return }
+            let l = L10n(lang: self.language)
+            switch result {
+            case .upToDate(let current):
+                self.pendingRelease = nil
+                if userInitiated {
+                    self.popoverVC.setUpdateStatus(text: l.updateUpToDate(current), color: .systemGreen, available: false)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
+                        if self?.pendingRelease == nil {
+                            self?.popoverVC.setUpdateStatus(text: nil, available: false)
+                        }
+                    }
+                } else {
+                    self.popoverVC.setUpdateStatus(text: nil, available: false)
+                }
+            case .updateAvailable(let info):
+                self.pendingRelease = info
+                self.popoverVC.setUpdateStatus(text: l.updateAvailableInline(info.version), color: .systemGreen, available: true)
+                if userInitiated {
+                    self.promptForUpdate(info)
+                }
+            case .failed:
+                if userInitiated {
+                    self.popoverVC.setUpdateStatus(text: l.updateCheckFailed, color: .systemOrange, available: self.pendingRelease != nil)
+                }
+            }
+        }
+    }
+
+    private func promptForUpdate(_ info: ReleaseInfo) {
+        let l = L10n(lang: language)
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = l.updateAlertTitle(info.version)
+        alert.informativeText = l.updateAlertBody(UpdateChecker.currentVersion, info.version)
+        alert.addButton(withTitle: l.updateAlertInstall)
+        alert.addButton(withTitle: l.updateAlertOpenPage)
+        alert.addButton(withTitle: l.updateAlertLater)
+
+        NSApp.activate(ignoringOtherApps: true)
+        let resp = alert.runModal()
+        if resp == .alertFirstButtonReturn {
+            popoverVC.setUpdateStatus(text: l.updateDownloading, color: .systemTeal, available: true)
+            updater.downloadAndOpenInstaller(for: info) { [weak self] dl in
+                guard let self = self else { return }
+                let ll = L10n(lang: self.language)
+                switch dl {
+                case .success:
+                    self.popoverVC.setUpdateStatus(text: ll.updateOpenedInstaller, color: .systemGreen, available: true)
+                case .failure:
+                    self.popoverVC.setUpdateStatus(text: ll.updateDownloadFailed, color: .systemOrange, available: true)
+                    NSWorkspace.shared.open(info.htmlURL)
+                }
+            }
+        } else if resp == .alertSecondButtonReturn {
+            NSWorkspace.shared.open(info.htmlURL)
         }
     }
 
@@ -107,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !popover.isShown {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
-        popoverVC.update(snapshot: snap, history: monitor.history, language: language)
+        popoverVC.update(snapshot: snap, history: monitor.history, language: language, stableMode: stableMode)
         NSApp.activate(ignoringOtherApps: true)
         installEventMonitor()
     }
