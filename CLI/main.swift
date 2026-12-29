@@ -37,10 +37,12 @@ func printSnapshot(_ s: BatterySnapshot) {
                  s.wattsInstant, s.wattsSmoothed))
 
     if !s.externalConnected && !s.isCharging {
+        print("Осталось (~стаб): \(formatRussianDuration(s.etaStableMinutes))")
         print("Осталось (inst):  \(formatRussianDuration(s.etaInstantMinutes))")
         print("Осталось (EMA):   \(formatRussianDuration(s.etaSmoothedMinutes))")
         print("Осталось (macOS): \(formatRussianDuration(s.etaSystemMinutes))")
     } else if s.isCharging && !s.fullyCharged {
+        print("До 100% (~стаб):  \(formatRussianDuration(s.etaStableMinutes))")
         print("До 100% (inst):   \(formatRussianDuration(s.etaInstantMinutes))")
         print("До 100% (EMA):    \(formatRussianDuration(s.etaSmoothedMinutes))")
         print("До 100% (macOS):  \(formatRussianDuration(s.etaSystemMinutes))")
