@@ -19,7 +19,7 @@ enum UpdateCheckResult {
 final class UpdateChecker {
     static let repo = "FerumXL/battwatch"
     static var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.0"
     }
 
     private var activeTask: URLSessionDataTask?
@@ -149,32 +149,38 @@ final class UpdateChecker {
     }
 
     private static func pickInstallerURL(from rel: GHRelease, version: String) -> (URL?, String?) {
-        // 1. Prefer attached .pkg asset, then .dmg asset
+        // 1. Prefer universal .pkg, then any .pkg, then universal .dmg, then any .dmg asset
         if let assets = rel.assets, !assets.isEmpty {
-            if let pkg = assets.first(where: { $0.name.lowercased().hasSuffix(".pkg") }),
-               let u = URL(string: pkg.browser_download_url) {
-                return (u, pkg.name)
-            }
-            if let dmg = assets.first(where: { $0.name.lowercased().hasSuffix(".dmg") }),
-               let u = URL(string: dmg.browser_download_url) {
-                return (u, dmg.name)
+            let preferredChecks: [(GHAsset) -> Bool] = [
+                { $0.name.lowercased().contains("universal") && $0.name.lowercased().hasSuffix(".pkg") },
+                { $0.name.lowercased().hasSuffix(".pkg") },
+                { $0.name.lowercased().contains("universal") && $0.name.lowercased().hasSuffix(".dmg") },
+                { $0.name.lowercased().hasSuffix(".dmg") },
+            ]
+            for check in preferredChecks {
+                if let asset = assets.first(where: check), let u = URL(string: asset.browser_download_url) {
+                    return (u, asset.name)
+                }
             }
         }
 
-        // 2. Fallback: extract direct repo raw link from release body (prefers .pkg)
+        // 2. Fallback: extract direct repo raw link from release body (prefers universal .pkg)
         if let body = rel.body {
-            let pkgPattern = #"https://github\.com/FerumXL/battwatch/raw/[^\s\)\]]+\.pkg"#
-            if let m = firstMatch(in: body, pattern: pkgPattern), let u = URL(string: m) {
-                return (u, u.lastPathComponent)
-            }
-            let dmgPattern = #"https://github\.com/FerumXL/battwatch/raw/[^\s\)\]]+\.dmg"#
-            if let m = firstMatch(in: body, pattern: dmgPattern), let u = URL(string: m) {
-                return (u, u.lastPathComponent)
+            let patterns = [
+                #"https://github\.com/FerumXL/battwatch/raw/[^\s\)\]]*universal[^\s\)\]]*\.pkg"#,
+                #"https://github\.com/FerumXL/battwatch/raw/[^\s\)\]]+\.pkg"#,
+                #"https://github\.com/FerumXL/battwatch/raw/[^\s\)\]]*universal[^\s\)\]]*\.dmg"#,
+                #"https://github\.com/FerumXL/battwatch/raw/[^\s\)\]]+\.dmg"#,
+            ]
+            for p in patterns {
+                if let m = firstMatch(in: body, pattern: p), let u = URL(string: m) {
+                    return (u, u.lastPathComponent)
+                }
             }
         }
 
-        // 3. Convention fallback
-        let name = "BattWatch-\(version)-macOS-x86_64.pkg"
+        // 3. Convention fallback (Universal binary)
+        let name = "BattWatch-\(version)-macOS-universal.pkg"
         return (URL(string: "https://github.com/\(repo)/raw/main/releases/\(name)"), name)
     }
 
