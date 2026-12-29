@@ -8,9 +8,9 @@ Displays your real-time remaining battery life and live power draw right next to
 
 ## Download & Install (No Terminal Needed)
 
-- **One-click installer (easiest):** 👉 **[Download `BattWatch-1.1.0-macOS-x86_64.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.1.0-macOS-x86_64.pkg)** — open it, click **Continue → Install**; it installs into `/Applications/BattWatch.app` and **launches automatically**.
-- **Drag-and-drop:** 👉 **[Download `BattWatch-1.1.0-macOS-x86_64.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.1.0-macOS-x86_64.dmg)** — open it, drag **BattWatch** into **Applications**, and double-click to launch.
-- Also available on the [Releases page (`v1.1.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.1.0).
+- **One-click installer (easiest):** 👉 **[Download `BattWatch-1.2.0-macOS-x86_64.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.0-macOS-x86_64.pkg)** — open it, click **Continue → Install**; it installs into `/Applications/BattWatch.app` and **launches automatically**.
+- **Drag-and-drop:** 👉 **[Download `BattWatch-1.2.0-macOS-x86_64.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.0-macOS-x86_64.dmg)** — open it, drag **BattWatch** into **Applications**, and double-click to launch.
+- Also available on the [Releases page (`v1.2.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.2.0).
 
 > **First launch tip:** Since this app is not notarized with a paid Apple Developer ID, if macOS says the developer cannot be verified, **Right-click → Open → Open** once.
 >
@@ -23,6 +23,8 @@ To start automatically at login: **System Settings → General → Login Items**
 - **Menu Bar Live Indicator** — EMA-smoothed time remaining + real-time wattage (`1:22 · 16W`, or `⚡ time · +W` while charging).
 - **Live 1-Hour Power Graph** — smooth color-coded wattage curve (teal / orange / red by load, green on charge) with interactive hover tooltips (exact Watts, %, and timestamp).
 - **Battery Health Section** — dedicated card with condition badge (`Good` / `Fair` / `Service Recommended`), visual health bar, current vs. design capacity (`mAh`), wear percentage and lost `mAh`, and cycle count (`x / 1000`).
+- **Stable Approximate ETA (`~Stable` / `Exact`)** — uses a 5-minute trimmed-mean window (drops extreme 15% CPU spikes/dips), slow EMA blending, adaptive rounding (`5 / 10 / 15 min`), and hysteresis deadband so the remaining time stays calm instead of jumping `1:10 ↔ 2:00`.
+- **One-Click GitHub Auto-Update (`↻ Update`)** — checks `FerumXL/battwatch` releases automatically in the background (every 6 hours) and on click, downloads the verified `.pkg`/`.dmg` installer into Downloads, and opens it automatically.
 - **Two Forecasts + macOS Comparison** — instant draw, EMA-smoothed draw, and macOS system estimate side by side, plus remaining `Wh`, live current (`mA`), voltage (`V`), and temperature (`°C`).
 - **RU / EN Language Switcher** — toggle English and Russian directly inside the popover with zero restart (remembered across launches).
 - **Click-to-Open App Icon** — ships with a custom 1024×1024 macOS squircle icon (`AppIcon.icns`). Launching or clicking the app icon in `/Applications`, Launchpad, Spotlight, or Dock opens the panel immediately.
@@ -51,8 +53,9 @@ bash build.sh
 
 ```
 Sources/
-  BatteryMonitor.swift        # IOKit AppleSmartBattery reader, EMA smoothing, history storage
+  BatteryMonitor.swift        # IOKit AppleSmartBattery reader, stable ETA engine, history storage
   Localization.swift          # RU / EN language strings & formatter helpers
+  UpdateChecker.swift         # GitHub Releases auto-update checker & installer downloader
 App/
   PowerGraphView.swift        # CoreGraphics 1-hour wattage sparkline with hover tooltip
   PopoverViewController.swift # Native translucent popover UI & Battery Health card
