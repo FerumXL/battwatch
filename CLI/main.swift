@@ -42,10 +42,10 @@ func printSnapshot(_ s: BatterySnapshot) {
         print("Осталось (EMA):   \(formatRussianDuration(s.etaSmoothedMinutes))")
         print("Осталось (macOS): \(formatRussianDuration(s.etaSystemMinutes))")
     } else if s.isCharging && !s.fullyCharged {
-        print("До 100% (~стаб):  \(formatRussianDuration(s.etaStableMinutes))")
-        print("До 100% (inst):   \(formatRussianDuration(s.etaInstantMinutes))")
-        print("До 100% (EMA):    \(formatRussianDuration(s.etaSmoothedMinutes))")
-        print("До 100% (macOS):  \(formatRussianDuration(s.etaSystemMinutes))")
+        print("До полного (~стаб): \(formatRussianDuration(s.etaStableMinutes))")
+        print("До полного (inst):  \(formatRussianDuration(s.etaInstantMinutes))")
+        print("До полного (EMA):   \(formatRussianDuration(s.etaSmoothedMinutes))")
+        print("До полного (macOS): \(formatRussianDuration(s.etaSystemMinutes))")
     }
 
     print(String(format: "Здоровье:         %.0f%% (%d / %d мА·ч, датчик: %d мА·ч, циклов: %d/%d, темп.: %.1f°C)",
