@@ -40,12 +40,16 @@ final class HealthBarView: NSView {
 final class PopoverViewController: NSViewController {
     var onIntervalChange: ((TimeInterval) -> Void)?
     var onLanguageChange: ((AppLanguage) -> Void)?
+    var onEtaModeChange: ((Bool) -> Void)?
+    var onCheckUpdate: (() -> Void)?
     var onClearHistory: (() -> Void)?
     var onQuit: (() -> Void)?
 
     private var currentLang: AppLanguage = .en
+    private var stableMode: Bool = true
     private var lastSnapshot: BatterySnapshot?
     private var lastHistory: [PowerSample] = []
+    private var updateAvailableFlag: Bool = false
 
     // Header
     private let statusDot = NSView()
@@ -55,6 +59,7 @@ final class PopoverViewController: NSViewController {
 
     // Hero
     private let heroEtaLabel = NSTextField(labelWithString: "—")
+    private let etaModeSegment = NSSegmentedControl(labels: ["~Stable", "Exact"], trackingMode: .selectOne, target: nil, action: nil)
     private let heroSubLabel = NSTextField(labelWithString: "")
     private let progressBar = NSProgressIndicator()
 
@@ -96,16 +101,19 @@ final class PopoverViewController: NSViewController {
     private let healthTipLabel = NSTextField(labelWithString: "")
 
     // Footer
+    private let updateStatusLabel = NSTextField(labelWithString: "")
     private let intervalSegment = NSSegmentedControl(labels: ["2s", "5s", "10s"], trackingMode: .selectOne, target: nil, action: nil)
+    private let updateBtn = NSButton(title: "", target: nil, action: nil)
     private let clearBtn = NSButton(title: "", target: nil, action: nil)
     private let quitBtn = NSButton(title: "", target: nil, action: nil)
 
-    func configure(initialLanguage: AppLanguage) {
+    func configure(initialLanguage: AppLanguage, initialStableMode: Bool) {
         currentLang = initialLanguage
+        stableMode = initialStableMode
     }
 
     override func loadView() {
-        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 356, height: 536))
+        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 358, height: 558))
         root.material = .popover
         root.blendingMode = .behindWindow
         root.state = .active
@@ -143,10 +151,20 @@ final class PopoverViewController: NSViewController {
         header.orientation = .horizontal
         header.alignment = .centerY
 
-        // Hero ETA
+        // Hero ETA + Stable/Exact mode switch
         heroEtaLabel.font = .monospacedDigitSystemFont(ofSize: 34, weight: .bold)
         heroEtaLabel.textColor = .labelColor
-        heroSubLabel.font = .systemFont(ofSize: 11.5, weight: .regular)
+
+        etaModeSegment.selectedSegment = stableMode ? 0 : 1
+        etaModeSegment.controlSize = .mini
+        etaModeSegment.target = self
+        etaModeSegment.action = #selector(etaModeChanged)
+
+        let heroRow = NSStackView(views: [heroEtaLabel, NSView(), etaModeSegment])
+        heroRow.orientation = .horizontal
+        heroRow.alignment = .centerY
+
+        heroSubLabel.font = .systemFont(ofSize: 11, weight: .regular)
         heroSubLabel.textColor = .secondaryLabelColor
 
         progressBar.style = .bar
@@ -289,11 +307,22 @@ final class PopoverViewController: NSViewController {
             healthTipLabel.widthAnchor.constraint(equalTo: healthStack.widthAnchor),
         ])
 
+        // Update status line (hidden until check/available/downloading)
+        updateStatusLabel.font = .systemFont(ofSize: 10.5, weight: .medium)
+        updateStatusLabel.textColor = .secondaryLabelColor
+        updateStatusLabel.alignment = .center
+        updateStatusLabel.isHidden = true
+
         // Footer controls
         intervalSegment.selectedSegment = 0
         intervalSegment.controlSize = .small
         intervalSegment.target = self
         intervalSegment.action = #selector(intervalChanged)
+
+        updateBtn.bezelStyle = .rounded
+        updateBtn.controlSize = .small
+        updateBtn.target = self
+        updateBtn.action = #selector(updateClicked)
 
         clearBtn.bezelStyle = .rounded
         clearBtn.controlSize = .small
@@ -305,17 +334,17 @@ final class PopoverViewController: NSViewController {
         quitBtn.target = self
         quitBtn.action = #selector(quitClicked)
 
-        let footer = NSStackView(views: [intervalSegment, NSView(), clearBtn, quitBtn])
+        let footer = NSStackView(views: [intervalSegment, NSView(), updateBtn, clearBtn, quitBtn])
         footer.orientation = .horizontal
         footer.alignment = .centerY
-        footer.spacing = 6
+        footer.spacing = 5
 
         let bottomLine = makeHorizontalLine()
 
         // Main stack
         let mainStack = NSStackView(views: [
             header,
-            heroEtaLabel,
+            heroRow,
             heroSubLabel,
             progressBar,
             trioBox,
@@ -323,19 +352,21 @@ final class PopoverViewController: NSViewController {
             graphView,
             detailsBox,
             healthBox,
+            updateStatusLabel,
             bottomLine,
             footer,
         ])
         mainStack.orientation = .vertical
         mainStack.alignment = .leading
         mainStack.spacing = 8
-        mainStack.setCustomSpacing(2, after: heroEtaLabel)
+        mainStack.setCustomSpacing(2, after: heroRow)
         mainStack.setCustomSpacing(10, after: progressBar)
         mainStack.setCustomSpacing(10, after: trioBox)
         mainStack.setCustomSpacing(4, after: graphHeader)
         mainStack.setCustomSpacing(8, after: graphView)
         mainStack.setCustomSpacing(8, after: detailsBox)
-        mainStack.setCustomSpacing(8, after: healthBox)
+        mainStack.setCustomSpacing(6, after: healthBox)
+        mainStack.setCustomSpacing(6, after: updateStatusLabel)
         mainStack.translatesAutoresizingMaskIntoConstraints = false
 
         root.addSubview(mainStack)
@@ -345,12 +376,14 @@ final class PopoverViewController: NSViewController {
             mainStack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -14),
             mainStack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
             header.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
+            heroRow.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             progressBar.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             trioBox.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             graphHeader.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             graphView.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             detailsBox.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             healthBox.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
+            updateStatusLabel.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             bottomLine.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             footer.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
         ])
@@ -374,12 +407,34 @@ final class PopoverViewController: NSViewController {
         healthWearKey.stringValue = l10n.healthWearKey
         healthCyclesKey.stringValue = l10n.healthCyclesKey
 
+        let etaLabels = l10n.etaModeLabels
+        for i in 0..<etaLabels.count {
+            etaModeSegment.setLabel(etaLabels[i], forSegment: i)
+        }
+        etaModeSegment.selectedSegment = stableMode ? 0 : 1
+
         let labels = l10n.intervalLabels
         for i in 0..<labels.count {
             intervalSegment.setLabel(labels[i], forSegment: i)
         }
+        updateBtn.title = updateAvailableFlag ? "● \(l10n.updateBtnCheck)" : l10n.updateBtnCheck
         clearBtn.title = l10n.resetBtn
         quitBtn.title = l10n.quitBtn
+    }
+
+    func setUpdateStatus(text: String?, color: NSColor = .secondaryLabelColor, available: Bool = false) {
+        updateAvailableFlag = available
+        guard isViewLoaded else { return }
+        if let text = text, !text.isEmpty {
+            updateStatusLabel.stringValue = text
+            updateStatusLabel.textColor = color
+            updateStatusLabel.isHidden = false
+        } else {
+            updateStatusLabel.stringValue = ""
+            updateStatusLabel.isHidden = true
+        }
+        let l10n = L10n(lang: currentLang)
+        updateBtn.title = available ? "● \(l10n.updateBtnCheck)" : l10n.updateBtnCheck
     }
 
     private func colorForCondition(_ cond: BatteryCondition) -> NSColor {
@@ -391,13 +446,15 @@ final class PopoverViewController: NSViewController {
         }
     }
 
-    func update(snapshot s: BatterySnapshot, history: [PowerSample], language: AppLanguage) {
+    func update(snapshot s: BatterySnapshot, history: [PowerSample], language: AppLanguage, stableMode: Bool) {
         currentLang = language
+        self.stableMode = stableMode
         lastSnapshot = s
         lastHistory = history
 
         guard isViewLoaded else { return }
         langSegment.selectedSegment = language == .ru ? 0 : 1
+        etaModeSegment.selectedSegment = stableMode ? 0 : 1
         applyStaticStrings()
 
         let l10n = L10n(lang: language)
@@ -424,9 +481,10 @@ final class PopoverViewController: NSViewController {
         } else if s.isCharging {
             statusLabel.stringValue = l10n.charging(s.adapterWatts)
             statusDot.layer?.backgroundColor = NSColor.systemGreen.cgColor
-            let eta = s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes
-            heroEtaLabel.stringValue = formatShortDuration(eta)
-            heroSubLabel.stringValue = l10n.toFullSub(s.etaInstantMinutes)
+            let rawEta = stableMode ? (s.etaStableMinutes ?? s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes) : (s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes)
+            let formatted = formatShortDuration(rawEta)
+            heroEtaLabel.stringValue = (stableMode && formatted != "—") ? "~\(formatted)" : formatted
+            heroSubLabel.stringValue = l10n.toFullSub(s.etaInstantMinutes, stable: stableMode)
             etaMacLabel.stringValue = formatShortDuration(s.etaSystemMinutes)
         } else if s.externalConnected {
             statusLabel.stringValue = l10n.onACNotCharging
@@ -438,9 +496,10 @@ final class PopoverViewController: NSViewController {
             statusLabel.stringValue = l10n.onBattery
             let dotColor: NSColor = s.wattsSmoothed < 10 ? .systemTeal : (s.wattsSmoothed < 20 ? .systemOrange : .systemRed)
             statusDot.layer?.backgroundColor = dotColor.cgColor
-            let eta = s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes
-            heroEtaLabel.stringValue = formatShortDuration(eta)
-            heroSubLabel.stringValue = l10n.remainingSub(s.etaInstantMinutes)
+            let rawEta = stableMode ? (s.etaStableMinutes ?? s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes) : (s.etaSmoothedMinutes ?? s.etaInstantMinutes ?? s.etaSystemMinutes)
+            let formatted = formatShortDuration(rawEta)
+            heroEtaLabel.stringValue = (stableMode && formatted != "—") ? "~\(formatted)" : formatted
+            heroSubLabel.stringValue = l10n.remainingSub(s.etaInstantMinutes, stable: stableMode)
             etaMacLabel.stringValue = formatShortDuration(s.etaSystemMinutes)
         }
 
@@ -482,10 +541,22 @@ final class PopoverViewController: NSViewController {
         currentLang = lang
         onLanguageChange?(lang)
         if let snap = lastSnapshot {
-            update(snapshot: snap, history: lastHistory, language: lang)
+            update(snapshot: snap, history: lastHistory, language: lang, stableMode: stableMode)
         } else {
             applyStaticStrings()
         }
+    }
+
+    @objc private func etaModeChanged() {
+        stableMode = etaModeSegment.selectedSegment == 0
+        onEtaModeChange?(stableMode)
+        if let snap = lastSnapshot {
+            update(snapshot: snap, history: lastHistory, language: currentLang, stableMode: stableMode)
+        }
+    }
+
+    @objc private func updateClicked() {
+        onCheckUpdate?()
     }
 
     @objc private func intervalChanged() {
