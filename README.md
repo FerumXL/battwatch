@@ -8,13 +8,13 @@ Displays your real-time remaining battery life and live power draw right next to
 
 ## Download & Install (No Terminal Needed)
 
-- **One-click installer (easiest):** 👉 **[Download `BattWatch-1.2.1-macOS-x86_64.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.1-macOS-x86_64.pkg)** — open it, click **Continue → Install**; it installs into `/Applications/BattWatch.app` and **launches automatically**.
-- **Drag-and-drop:** 👉 **[Download `BattWatch-1.2.1-macOS-x86_64.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.1-macOS-x86_64.dmg)** — open it, drag **BattWatch** into **Applications**, and double-click to launch.
-- Also available on the [Releases page (`v1.2.1`)](https://github.com/FerumXL/battwatch/releases/tag/v1.2.1).
+- **One-click installer (easiest):** 👉 **[Download `BattWatch-1.3.0-macOS-universal.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.3.0-macOS-universal.pkg)** — open it, click **Continue → Install**; it installs into `/Applications/BattWatch.app` and **launches automatically**.
+- **Drag-and-drop:** 👉 **[Download `BattWatch-1.3.0-macOS-universal.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.3.0-macOS-universal.dmg)** — open it, drag **BattWatch** into **Applications**, and double-click to launch.
+- Also available on the [Releases page (`v1.3.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.3.0).
 
 > **First launch tip:** Since this app is not notarized with a paid Apple Developer ID, if macOS says the developer cannot be verified, **Right-click → Open → Open** once.
 >
-> *Prebuilt for Intel Macs (`x86_64`, macOS 13+). On Apple Silicon, it runs via Rosetta 2 (or build natively below).*
+> *Native **Universal Binary (`x86_64` + `arm64`)** — runs natively on both Intel Macs and Apple Silicon (M1/M2/M3/M4) on **macOS 12 Monterey or newer**.*
 
 To start automatically at login: **System Settings → General → Login Items** → add **BattWatch**.
 
@@ -33,7 +33,7 @@ To start automatically at login: **System Settings → General → Login Items**
 
 ## Build from Source (Optional)
 
-Requires macOS 13+ and Command Line Tools (`swiftc` — full Xcode is **not** required):
+Requires macOS 12 (Monterey) or newer and Command Line Tools (`swiftc` — full Xcode is **not** required):
 
 ```bash
 git clone https://github.com/FerumXL/battwatch.git
