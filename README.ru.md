@@ -8,9 +8,9 @@
 
 ## Скачать и установить (без команд и терминала)
 
-- **В 2 клика (проще всего):** 👉 **[Скачать `BattWatch-1.2.0-macOS-x86_64.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.0-macOS-x86_64.pkg)** — открой и нажми **Продолжить → Установить**; прога сама поставится в `/Applications/BattWatch.app` и **сразу запустится**.
-- **Через DMG:** 👉 **[Скачать `BattWatch-1.2.0-macOS-x86_64.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.0-macOS-x86_64.dmg)** — открой, перетащи **BattWatch** в папку **Программы (Applications)** и запусти кликом.
-- Также ссылки есть на [странице релизов (`v1.2.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.2.0).
+- **В 2 клика (проще всего):** 👉 **[Скачать `BattWatch-1.2.1-macOS-x86_64.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.1-macOS-x86_64.pkg)** — открой и нажми **Продолжить → Установить**; прога сама поставится в `/Applications/BattWatch.app` и **сразу запустится**.
+- **Через DMG:** 👉 **[Скачать `BattWatch-1.2.1-macOS-x86_64.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.1-macOS-x86_64.dmg)** — открой, перетащи **BattWatch** в папку **Программы (Applications)** и запусти кликом.
+- Также ссылки есть на [странице релизов (`v1.2.1`)](https://github.com/FerumXL/battwatch/releases/tag/v1.2.1).
 
 > **Первый запуск:** поскольку приложение не подписано платным сертификатом Apple Developer ID, если macOS скажет, что разработчик не проверен — один раз сделай **правый клик → Открыть → Открыть**.
 >
