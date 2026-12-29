@@ -8,13 +8,13 @@
 
 ## Скачать и установить (без команд и терминала)
 
-- **В 2 клика (проще всего):** 👉 **[Скачать `BattWatch-1.2.1-macOS-x86_64.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.1-macOS-x86_64.pkg)** — открой и нажми **Продолжить → Установить**; прога сама поставится в `/Applications/BattWatch.app` и **сразу запустится**.
-- **Через DMG:** 👉 **[Скачать `BattWatch-1.2.1-macOS-x86_64.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.2.1-macOS-x86_64.dmg)** — открой, перетащи **BattWatch** в папку **Программы (Applications)** и запусти кликом.
-- Также ссылки есть на [странице релизов (`v1.2.1`)](https://github.com/FerumXL/battwatch/releases/tag/v1.2.1).
+- **В 2 клика (проще всего):** 👉 **[Скачать `BattWatch-1.3.0-macOS-universal.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.3.0-macOS-universal.pkg)** — открой и нажми **Продолжить → Установить**; прога сама поставится в `/Applications/BattWatch.app` и **сразу запустится**.
+- **Через DMG:** 👉 **[Скачать `BattWatch-1.3.0-macOS-universal.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.3.0-macOS-universal.dmg)** — открой, перетащи **BattWatch** в папку **Программы (Applications)** и запусти кликом.
+- Также ссылки есть на [странице релизов (`v1.3.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.3.0).
 
 > **Первый запуск:** поскольку приложение не подписано платным сертификатом Apple Developer ID, если macOS скажет, что разработчик не проверен — один раз сделай **правый клик → Открыть → Открыть**.
 >
-> *Собрано для Intel Mac (`x86_64`, macOS 13+). На Apple Silicon работает через Rosetta 2 (или можно собрать нативно из исходников).*
+> *Нативный **Universal Binary (`x86_64` + `arm64`)** — работает нативно и на Intel Mac, и на Apple Silicon (M1/M2/M3/M4) начиная с **macOS 12 Monterey**.*
 
 Автозапуск при входе: **Системные настройки → Основные → Объекты входа** → добавь **BattWatch**.
 
