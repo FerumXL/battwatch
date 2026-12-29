@@ -26,9 +26,9 @@ Displays your real-time remaining battery life and live power draw right next to
 
 ## Download & Install (No Terminal Needed)
 
-- **One-click installer (easiest):** 👉 **[Download `BattWatch-1.3.0-macOS-universal.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.3.0-macOS-universal.pkg)** — open it, click **Continue → Install**; it installs into `/Applications/BattWatch.app` and **launches automatically**.
-- **Drag-and-drop:** 👉 **[Download `BattWatch-1.3.0-macOS-universal.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.3.0-macOS-universal.dmg)** — open it, drag **BattWatch** into **Applications**, and double-click to launch.
-- Also available on the [Releases page (`v1.3.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.3.0).
+- **One-click installer (easiest):** 👉 **[Download `BattWatch-1.4.0-macOS-universal.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.pkg)** — open it, click **Continue → Install**; it installs into `/Applications/BattWatch.app` and **launches automatically**.
+- **Drag-and-drop:** 👉 **[Download `BattWatch-1.4.0-macOS-universal.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.dmg)** — open it, drag **BattWatch** into **Applications**, and double-click to launch.
+- Also available on the [Releases page (`v1.4.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.4.0).
 
 > **First launch tip:** Since this app is not notarized with a paid Apple Developer ID, if macOS says the developer cannot be verified, **Right-click → Open → Open** once.
 >
@@ -36,9 +36,20 @@ Displays your real-time remaining battery life and live power draw right next to
 
 To start automatically at login: **System Settings → General → Login Items** → add **BattWatch**.
 
+## Previous Versions (Rollback)
+
+Starting with **`v1.4.0`**, every release remains permanently downloadable here so you can easily roll back if a newer version doesn't suit you.
+
+| Version | Compatibility | One-click `.pkg` | Drag-and-drop `.dmg` | Notes |
+| --- | --- | --- | --- | --- |
+| **v1.4.0** *(current)* | Universal (`x86_64` + `arm64`), macOS 12+ | [Download `.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.pkg) | [Download `.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.dmg) | [Release notes](https://github.com/FerumXL/battwatch/releases/tag/v1.4.0) |
+
+*(Earlier tags can still be browsed on the [Releases](https://github.com/FerumXL/battwatch/releases) page.)*
+
 ## Features
 
-- **Menu Bar Live Indicator** — EMA-smoothed time remaining + real-time wattage (`1:22 · 16W`, or `⚡ time · +W` while charging).
+- **Menu Bar Live Indicator** — EMA-smoothed time remaining + real-time wattage (`~1:25 · 10W`, or `⚡ ~1:15 · +28W` showing **time to full charge** while plugged in).
+- **Time to Full Charge** — while charging, BattWatch highlights the ETA in green with a clear **"to full charge"** readout, shows `+W` charging power, and automatically switches to the controller's `AvgTimeToFull` above 80% to account for CV trickle-charge taper.
 - **Live 1-Hour Power Graph** — smooth color-coded wattage curve (teal / orange / red by load, green on charge) with interactive hover tooltips (exact Watts, %, and timestamp).
 - **Battery Health Section** — dedicated card with condition badge (`Good` / `Fair` / `Service Recommended`), visual health bar, current vs. design capacity (`mAh`), wear percentage and lost `mAh`, and cycle count (`x / 1000`).
 - **Stable Approximate ETA (`~Stable` / `Exact`)** — uses a 5-minute trimmed-mean window (drops extreme 15% CPU spikes/dips), slow EMA blending, adaptive rounding (`5 / 10 / 15 min`), and hysteresis deadband so the remaining time stays calm instead of jumping `1:10 ↔ 2:00`.
