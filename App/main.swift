@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private let popoverVC = PopoverViewController()
+    private var language: AppLanguage = AppLanguage.loadInitial()
 
     private var timer: Timer?
     private var sampleInterval: TimeInterval = 2.0
@@ -25,8 +26,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         popover.behavior = .transient
         popover.animates = true
+        popoverVC.configure(initialLanguage: language)
         popover.contentViewController = popoverVC
 
+        popoverVC.onLanguageChange = { [weak self] lang in
+            guard let self = self else { return }
+            self.language = lang
+            lang.save()
+        }
         popoverVC.onIntervalChange = { [weak self] interval in
             guard let self = self else { return }
             self.sampleInterval = interval
@@ -45,6 +52,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         pollBattery()
         restartTimer()
+
+        // Open the panel right away when the user clicks the app icon to launch
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.showPopover()
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPopover()
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -67,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.title = snap.menuBarTitle
         }
         if popover.isShown {
-            popoverVC.update(snapshot: snap, history: monitor.history)
+            popoverVC.update(snapshot: snap, history: monitor.history, language: language)
         }
         tickCount += 1
         if tickCount % 15 == 0 {
@@ -76,17 +93,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func togglePopover(_ sender: AnyObject?) {
-        guard let button = statusItem.button else { return }
         if popover.isShown {
             popover.performClose(sender)
             removeEventMonitor()
         } else {
-            let snap = monitor.sample(recordHistory: false)
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popoverVC.update(snapshot: snap, history: monitor.history)
-            NSApp.activate(ignoringOtherApps: true)
-            installEventMonitor()
+            showPopover()
         }
+    }
+
+    private func showPopover() {
+        guard let button = statusItem.button else { return }
+        let snap = monitor.sample(recordHistory: false)
+        if !popover.isShown {
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        }
+        popoverVC.update(snapshot: snap, history: monitor.history, language: language)
+        NSApp.activate(ignoringOtherApps: true)
+        installEventMonitor()
     }
 
     private func installEventMonitor() {
