@@ -17,6 +17,7 @@ echo "Compiling BattWatch.app..."
 swiftc \
   "$ROOT/Sources/BatteryMonitor.swift" \
   "$ROOT/Sources/Localization.swift" \
+  "$ROOT/Sources/UpdateChecker.swift" \
   "$ROOT/App/PowerGraphView.swift" \
   "$ROOT/App/PopoverViewController.swift" \
   "$ROOT/App/main.swift" \
@@ -41,9 +42,9 @@ cat > "$CONTENTS/Info.plist" << 'EOF'
     <key>CFBundleDisplayName</key>
     <string>BattWatch</string>
     <key>CFBundleVersion</key>
-    <string>1.1.0</string>
+    <string>1.2.0</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1.0</string>
+    <string>1.2.0</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>LSMinimumSystemVersion</key>
