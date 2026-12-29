@@ -72,7 +72,14 @@ struct BatterySnapshot {
             return "100% · AC"
         }
         if isCharging {
-            let rawEta = stableMode ? (etaStableMinutes ?? etaSmoothedMinutes ?? etaSystemMinutes) : (etaSmoothedMinutes ?? etaSystemMinutes)
+            let rawEta: Int?
+            if uiPercent >= 80, let sys = etaSystemMinutes {
+                rawEta = sys
+            } else {
+                rawEta = stableMode
+                    ? (etaStableMinutes ?? etaSmoothedMinutes ?? etaSystemMinutes)
+                    : (etaSmoothedMinutes ?? etaInstantMinutes ?? etaSystemMinutes)
+            }
             let eta = formatShortDuration(rawEta)
             if eta == "—" { return "⚡ \(uiPercent)% · +\(w)W" }
             let prefix = stableMode ? "⚡ ~" : "⚡ "
@@ -416,6 +423,12 @@ final class BatteryMonitor {
                 etaSystem = ps.timeToEmpty
             }
         } else if isCharging && !fullyCharged {
+            if let sys = intValue(from: dict, key: "AvgTimeToFull"), sys > 0, sys < 65535, sys < 24 * 60 {
+                etaSystem = sys
+            } else {
+                etaSystem = ps.timeToFull
+            }
+
             let remainingToFull = max(0, rawMax - rawCurrent)
             if activeAmpAbs >= 50 && remainingToFull > 0 {
                 let mins = Int(((Double(remainingToFull) / activeAmpAbs) * 60.0).rounded())
@@ -425,14 +438,15 @@ final class BatteryMonitor {
                 let mins = Int(((Double(remainingToFull) / smoothedAmp) * 60.0).rounded())
                 if mins > 0 && mins < 24 * 60 { etaSmoothed = mins }
             }
-            if stableAmp >= 50 && remainingToFull > 0 {
+            // Above ~80% lithium charging enters the CV taper phase where simple
+            // linear division underestimates time to full; prefer controller ETA.
+            if uiPercent >= 80, let sys = etaSystem {
+                etaStable = stabilizeEta(rawMinutes: Double(sys))
+            } else if stableAmp >= 50 && remainingToFull > 0 {
                 let rawMins = (Double(remainingToFull) / stableAmp) * 60.0
                 etaStable = stabilizeEta(rawMinutes: rawMins)
-            }
-            if let sys = intValue(from: dict, key: "AvgTimeToFull"), sys > 0, sys < 65535, sys < 24 * 60 {
-                etaSystem = sys
-            } else {
-                etaSystem = ps.timeToFull
+            } else if let sys = etaSystem {
+                etaStable = stabilizeEta(rawMinutes: Double(sys))
             }
         }
 
