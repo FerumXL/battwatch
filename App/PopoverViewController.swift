@@ -511,18 +511,18 @@ final class PopoverViewController: NSViewController {
         voltageLabel.stringValue = l10n.fmtVolts(s.voltageMv)
         tempLabel.stringValue = String(format: "%.1f°C", s.temperatureC)
 
-        // Battery Health card
+        // Battery Health card (stable integer % + median FCC to avoid ±1% jitter)
         let condColor = colorForCondition(s.condition)
         healthBadgeDot.layer?.backgroundColor = condColor.cgColor
         healthBadgeLabel.stringValue = l10n.conditionText(s.condition)
         healthBadgeLabel.textColor = condColor
-        healthPercentLabel.stringValue = String(format: "%.1f%%", s.healthPercent)
+        healthPercentLabel.stringValue = "\(Int(s.healthPercent.rounded()))%"
         healthBar.update(percent: s.healthPercent, color: condColor)
 
-        healthCapVal.stringValue = "\(s.rawMaxMah) / \(s.designMah) \(l10n.mahUnit)"
-        healthWearVal.stringValue = String(format: "%.1f%% (−%d %@)", s.wearPercent, s.lostMah, l10n.mahUnit)
-        healthCyclesVal.stringValue = "\(s.cycleCount) / 1000"
-        healthTipLabel.stringValue = l10n.conditionTip(s.condition)
+        healthCapVal.stringValue = "\(s.healthMaxMah) / \(s.designMah) \(l10n.mahUnit)"
+        healthWearVal.stringValue = "\(Int(s.wearPercent.rounded()))% (−\(s.lostMah) \(l10n.mahUnit))"
+        healthCyclesVal.stringValue = "\(s.cycleCount) / \(s.designCycleCount)"
+        healthTipLabel.stringValue = l10n.conditionTip(s.condition, rawFccMah: s.rawMaxMah)
 
         if !history.isEmpty {
             let ws = history.map(\.watts)
