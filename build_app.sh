@@ -9,7 +9,7 @@ RESOURCES="$CONTENTS/Resources"
 BIN_X86="$ROOT/build/BattWatch-x86_64"
 BIN_ARM="$ROOT/build/BattWatch-arm64"
 MIN_MACOS="12.0"
-VERSION="1.6.0"
+VERSION="1.7.0"
 
 rm -rf "$APP" "$BIN_X86" "$BIN_ARM"
 mkdir -p "$MACOS" "$RESOURCES"
