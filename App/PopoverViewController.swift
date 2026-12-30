@@ -88,6 +88,8 @@ final class PopoverViewController: NSViewController {
     private let currentLabel = NSTextField(labelWithString: "—")
     private let voltageLabel = NSTextField(labelWithString: "—")
     private let tempLabel = NSTextField(labelWithString: "—")
+    private let sessionKeyLabel = NSTextField(labelWithString: "")
+    private let sessionValueLabel = NSTextField(labelWithString: "—")
 
     // Battery Health section
     private let healthSectionTitle = NSTextField(labelWithString: "")
@@ -121,7 +123,7 @@ final class PopoverViewController: NSViewController {
     }
 
     override func loadView() {
-        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 358, height: 658))
+        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 358, height: 682))
         root.material = .popover
         root.blendingMode = .behindWindow
         root.state = .active
@@ -235,12 +237,31 @@ final class PopoverViewController: NSViewController {
         grid.rowSpacing = 5
         grid.columnSpacing = 12
         grid.translatesAutoresizingMaskIntoConstraints = false
-        detailsBox.addSubview(grid)
+
+        let sessionLine = makeHorizontalLine()
+        sessionKeyLabel.font = .systemFont(ofSize: 10.5, weight: .regular)
+        sessionKeyLabel.textColor = .secondaryLabelColor
+        sessionValueLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        sessionValueLabel.textColor = .labelColor
+        sessionValueLabel.alignment = .right
+        let sessionRow = NSStackView(views: [sessionKeyLabel, NSView(), sessionValueLabel])
+        sessionRow.orientation = .horizontal
+        sessionRow.alignment = .centerY
+
+        let detailsStack = NSStackView(views: [grid, sessionLine, sessionRow])
+        detailsStack.orientation = .vertical
+        detailsStack.alignment = .leading
+        detailsStack.spacing = 6
+        detailsStack.translatesAutoresizingMaskIntoConstraints = false
+        detailsBox.addSubview(detailsStack)
         NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: detailsBox.topAnchor, constant: 8),
-            grid.bottomAnchor.constraint(equalTo: detailsBox.bottomAnchor, constant: -8),
-            grid.leadingAnchor.constraint(equalTo: detailsBox.leadingAnchor, constant: 10),
-            grid.trailingAnchor.constraint(equalTo: detailsBox.trailingAnchor, constant: -10),
+            detailsStack.topAnchor.constraint(equalTo: detailsBox.topAnchor, constant: 8),
+            detailsStack.bottomAnchor.constraint(equalTo: detailsBox.bottomAnchor, constant: -8),
+            detailsStack.leadingAnchor.constraint(equalTo: detailsBox.leadingAnchor, constant: 10),
+            detailsStack.trailingAnchor.constraint(equalTo: detailsBox.trailingAnchor, constant: -10),
+            grid.widthAnchor.constraint(equalTo: detailsStack.widthAnchor),
+            sessionLine.widthAnchor.constraint(equalTo: detailsStack.widthAnchor),
+            sessionRow.widthAnchor.constraint(equalTo: detailsStack.widthAnchor),
         ])
 
         // Battery Health card
@@ -567,6 +588,20 @@ final class PopoverViewController: NSViewController {
         currentLabel.stringValue = l10n.fmtMa(s.instantAmperageMa)
         voltageLabel.stringValue = l10n.fmtVolts(s.voltageMv)
         tempLabel.stringValue = String(format: "%.1f°C", s.temperatureC)
+
+        if !s.externalConnected, let mins = s.onBatteryMinutes {
+            sessionKeyLabel.stringValue = l10n.sinceLastChargeKey
+            sessionValueLabel.stringValue = l10n.sessionValue(minutes: mins, startPercent: s.sessionStartPercent)
+            sessionValueLabel.textColor = .labelColor
+        } else if let prevMins = s.lastBatteryRunMinutes {
+            sessionKeyLabel.stringValue = l10n.lastBatteryRunKey
+            sessionValueLabel.stringValue = l10n.lastRunValue(minutes: prevMins, startPct: s.lastRunStartPercent, endPct: s.lastRunEndPercent)
+            sessionValueLabel.textColor = .secondaryLabelColor
+        } else {
+            sessionKeyLabel.stringValue = l10n.sinceLastChargeKey
+            sessionValueLabel.stringValue = l10n.onChargeNowValue
+            sessionValueLabel.textColor = .secondaryLabelColor
+        }
 
         // Battery Health card (stable integer % + median FCC to avoid ±1% jitter)
         let condColor = colorForCondition(s.condition)
