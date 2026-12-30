@@ -42,6 +42,7 @@ final class PopoverViewController: NSViewController {
     var onLanguageChange: ((AppLanguage) -> Void)?
     var onEtaModeChange: ((Bool) -> Void)?
     var onCheckUpdate: (() -> Void)?
+    var onQuitProcess: ((EnergyProcess) -> Void)?
     var onClearHistory: (() -> Void)?
     var onQuit: (() -> Void)?
 
@@ -49,6 +50,7 @@ final class PopoverViewController: NSViewController {
     private var stableMode: Bool = true
     private var lastSnapshot: BatterySnapshot?
     private var lastHistory: [PowerSample] = []
+    private var lastProcesses: [EnergyProcess] = []
     private var updateAvailableFlag: Bool = false
 
     // Header
@@ -100,6 +102,10 @@ final class PopoverViewController: NSViewController {
     private let healthCyclesVal = NSTextField(labelWithString: "—")
     private let healthTipLabel = NSTextField(labelWithString: "")
 
+    // Top-3 Energy Hogs section
+    private let topAppsTitleLabel = NSTextField(labelWithString: "")
+    private let topAppsRowsStack = NSStackView()
+
     // Footer
     private let updateStatusLabel = NSTextField(labelWithString: "")
     private let intervalSegment = NSSegmentedControl(labels: ["2s", "5s", "10s"], trackingMode: .selectOne, target: nil, action: nil)
@@ -113,7 +119,7 @@ final class PopoverViewController: NSViewController {
     }
 
     override func loadView() {
-        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 358, height: 558))
+        let root = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 358, height: 658))
         root.material = .popover
         root.blendingMode = .behindWindow
         root.state = .active
@@ -307,6 +313,30 @@ final class PopoverViewController: NSViewController {
             healthTipLabel.widthAnchor.constraint(equalTo: healthStack.widthAnchor),
         ])
 
+        // Top-3 Energy Hogs card
+        let topAppsBox = makeCard()
+        topAppsTitleLabel.font = .systemFont(ofSize: 11.5, weight: .semibold)
+        topAppsTitleLabel.textColor = .labelColor
+
+        topAppsRowsStack.orientation = .vertical
+        topAppsRowsStack.alignment = .leading
+        topAppsRowsStack.spacing = 4
+        topAppsRowsStack.translatesAutoresizingMaskIntoConstraints = false
+
+        let topAppsStack = NSStackView(views: [topAppsTitleLabel, topAppsRowsStack])
+        topAppsStack.orientation = .vertical
+        topAppsStack.alignment = .leading
+        topAppsStack.spacing = 5
+        topAppsStack.translatesAutoresizingMaskIntoConstraints = false
+        topAppsBox.addSubview(topAppsStack)
+        NSLayoutConstraint.activate([
+            topAppsStack.topAnchor.constraint(equalTo: topAppsBox.topAnchor, constant: 8),
+            topAppsStack.bottomAnchor.constraint(equalTo: topAppsBox.bottomAnchor, constant: -8),
+            topAppsStack.leadingAnchor.constraint(equalTo: topAppsBox.leadingAnchor, constant: 10),
+            topAppsStack.trailingAnchor.constraint(equalTo: topAppsBox.trailingAnchor, constant: -10),
+            topAppsRowsStack.widthAnchor.constraint(equalTo: topAppsStack.widthAnchor),
+        ])
+
         // Update status line (hidden until check/available/downloading)
         updateStatusLabel.font = .systemFont(ofSize: 10.5, weight: .medium)
         updateStatusLabel.textColor = .secondaryLabelColor
@@ -352,6 +382,7 @@ final class PopoverViewController: NSViewController {
             graphView,
             detailsBox,
             healthBox,
+            topAppsBox,
             updateStatusLabel,
             bottomLine,
             footer,
@@ -365,7 +396,8 @@ final class PopoverViewController: NSViewController {
         mainStack.setCustomSpacing(4, after: graphHeader)
         mainStack.setCustomSpacing(8, after: graphView)
         mainStack.setCustomSpacing(8, after: detailsBox)
-        mainStack.setCustomSpacing(6, after: healthBox)
+        mainStack.setCustomSpacing(8, after: healthBox)
+        mainStack.setCustomSpacing(6, after: topAppsBox)
         mainStack.setCustomSpacing(6, after: updateStatusLabel)
         mainStack.translatesAutoresizingMaskIntoConstraints = false
 
@@ -383,6 +415,7 @@ final class PopoverViewController: NSViewController {
             graphView.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             detailsBox.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             healthBox.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
+            topAppsBox.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             updateStatusLabel.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             bottomLine.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
             footer.widthAnchor.constraint(equalTo: mainStack.widthAnchor),
@@ -406,6 +439,7 @@ final class PopoverViewController: NSViewController {
         healthCapKey.stringValue = l10n.healthCapacityKey
         healthWearKey.stringValue = l10n.healthWearKey
         healthCyclesKey.stringValue = l10n.healthCyclesKey
+        topAppsTitleLabel.stringValue = l10n.topAppsTitle
 
         let etaLabels = l10n.etaModeLabels
         for i in 0..<etaLabels.count {
@@ -549,6 +583,88 @@ final class PopoverViewController: NSViewController {
         graphView.update(samples: history, l10n: l10n)
     }
 
+    func updateProcesses(_ processes: [EnergyProcess]) {
+        lastProcesses = processes
+        guard isViewLoaded else { return }
+
+        topAppsRowsStack.arrangedSubviews.forEach {
+            topAppsRowsStack.removeArrangedSubview($0)
+            $0.removeFromSuperview()
+        }
+
+        let l10n = L10n(lang: currentLang)
+        if processes.isEmpty {
+            let empty = NSTextField(labelWithString: l10n.topAppsEmpty)
+            empty.font = .systemFont(ofSize: 10.5, weight: .regular)
+            empty.textColor = .secondaryLabelColor
+            topAppsRowsStack.addArrangedSubview(empty)
+            return
+        }
+
+        for (idx, p) in processes.enumerated() {
+            let nameField = NSTextField(labelWithString: p.name)
+            nameField.font = .systemFont(ofSize: 11, weight: .medium)
+            nameField.textColor = .labelColor
+            nameField.lineBreakMode = .byTruncatingTail
+            nameField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            nameField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+            let memText: String
+            if p.memoryMB >= 1024 {
+                memText = String(format: "%.1f GB", p.memoryMB / 1024.0)
+            } else {
+                memText = String(format: "%.0f MB", p.memoryMB)
+            }
+            let memField = NSTextField(labelWithString: memText)
+            memField.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+            memField.textColor = .secondaryLabelColor
+
+            let cpuField = NSTextField(labelWithString: String(format: "%.0f%%", p.cpuPercent))
+            cpuField.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+            if p.cpuPercent >= 60 {
+                cpuField.textColor = .systemRed
+            } else if p.cpuPercent >= 25 {
+                cpuField.textColor = .systemOrange
+            } else {
+                cpuField.textColor = .labelColor
+            }
+            cpuField.alignment = .right
+            cpuField.widthAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
+
+            var views: [NSView] = [nameField, NSView(), memField, cpuField]
+            if p.canQuit {
+                let qBtn = NSButton(title: "✕", target: self, action: #selector(quitProcessClicked(_:)))
+                qBtn.tag = idx
+                qBtn.bezelStyle = .inline
+                qBtn.isBordered = false
+                qBtn.font = .systemFont(ofSize: 10, weight: .semibold)
+                qBtn.contentTintColor = .secondaryLabelColor
+                qBtn.toolTip = l10n.quitAppTooltip
+                qBtn.widthAnchor.constraint(equalToConstant: 18).isActive = true
+                views.append(qBtn)
+            } else {
+                let spacer = NSView()
+                spacer.translatesAutoresizingMaskIntoConstraints = false
+                spacer.widthAnchor.constraint(equalToConstant: 18).isActive = true
+                views.append(spacer)
+            }
+
+            let row = NSStackView(views: views)
+            row.orientation = .horizontal
+            row.alignment = .centerY
+            row.spacing = 6
+            topAppsRowsStack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: topAppsRowsStack.widthAnchor).isActive = true
+        }
+    }
+
+    @objc private func quitProcessClicked(_ sender: NSButton) {
+        let idx = sender.tag
+        guard idx >= 0 && idx < lastProcesses.count else { return }
+        let proc = lastProcesses[idx]
+        onQuitProcess?(proc)
+    }
+
     @objc private func languageChanged() {
         let lang: AppLanguage = langSegment.selectedSegment == 0 ? .ru : .en
         currentLang = lang
@@ -558,6 +674,7 @@ final class PopoverViewController: NSViewController {
         } else {
             applyStaticStrings()
         }
+        updateProcesses(lastProcesses)
     }
 
     @objc private func etaModeChanged() {
