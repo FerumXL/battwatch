@@ -64,6 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.checkForUpdates(userInitiated: true)
             }
         }
+        popoverVC.onQuitProcess = { [weak self] proc in
+            self?.confirmAndQuitProcess(proc)
+        }
         popoverVC.onClearHistory = { [weak self] in
             guard let self = self else { return }
             self.monitor.clearHistory()
@@ -121,18 +124,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         checkForUpdates(userInitiated: false)
     }
 
+    private func updateStatusItem(with snap: BatterySnapshot) {
+        guard let button = statusItem.button else { return }
+        let title = snap.menuBarTitle(stableMode: stableMode)
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
+        if snap.isValid && (snap.isCharging || (snap.fullyCharged && snap.externalConnected)) {
+            button.attributedTitle = NSAttributedString(
+                string: title,
+                attributes: [
+                    .font: font,
+                    .foregroundColor: NSColor.systemGreen,
+                ]
+            )
+        } else {
+            button.attributedTitle = NSAttributedString(
+                string: title,
+                attributes: [.font: font]
+            )
+        }
+    }
+
     private func pollBattery(record: Bool) {
         let snap = monitor.sample(recordHistory: record)
-        if let button = statusItem.button {
-            button.title = snap.menuBarTitle(stableMode: stableMode)
-        }
+        updateStatusItem(with: snap)
         if popover.isShown {
             popoverVC.update(snapshot: snap, history: monitor.history, language: language, stableMode: stableMode)
+            refreshTopProcesses()
         }
         if record {
             tickCount += 1
             if tickCount % 15 == 0 {
                 monitor.saveHistory()
+            }
+        }
+    }
+
+    private var isRefreshingProcesses = false
+    private func refreshTopProcesses() {
+        guard !isRefreshingProcesses else { return }
+        isRefreshingProcesses = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let list = ProcessMonitor.topProcesses(limit: 3, minCPU: 0.8)
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.isRefreshingProcesses = false
+                if self.popover.isShown {
+                    self.popoverVC.updateProcesses(list)
+                }
+            }
+        }
+    }
+
+    private func confirmAndQuitProcess(_ proc: EnergyProcess) {
+        let l = L10n(lang: language)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = l.quitConfirmTitle(proc.name)
+        alert.informativeText = l.quitConfirmBody
+        alert.addButton(withTitle: l.quitBtn)
+        alert.addButton(withTitle: l.cancelBtn)
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            ProcessMonitor.quit(proc)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                self?.refreshTopProcesses()
             }
         }
     }
@@ -219,6 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
         popoverVC.update(snapshot: snap, history: monitor.history, language: language, stableMode: stableMode)
+        refreshTopProcesses()
         NSApp.activate(ignoringOtherApps: true)
         installEventMonitor()
     }
