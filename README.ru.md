@@ -26,9 +26,9 @@
 
 ## Скачать и установить (без команд и терминала)
 
-- **В 2 клика (проще всего):** 👉 **[Скачать `BattWatch-1.4.0-macOS-universal.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.pkg)** — открой и нажми **Продолжить → Установить**; прога сама поставится в `/Applications/BattWatch.app` и **сразу запустится**.
-- **Через DMG:** 👉 **[Скачать `BattWatch-1.4.0-macOS-universal.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.dmg)** — открой, перетащи **BattWatch** в папку **Программы (Applications)** и запусти кликом.
-- Также ссылки есть на [странице релизов (`v1.4.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.4.0).
+- **В 2 клика (проще всего):** 👉 **[Скачать `BattWatch-1.5.0-macOS-universal.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.5.0-macOS-universal.pkg)** — открой и нажми **Продолжить → Установить**; прога сама поставится в `/Applications/BattWatch.app` и **сразу запустится**.
+- **Через DMG:** 👉 **[Скачать `BattWatch-1.5.0-macOS-universal.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.5.0-macOS-universal.dmg)** — открой, перетащи **BattWatch** в папку **Программы (Applications)** и запусти кликом.
+- Также ссылки есть на [странице релизов (`v1.5.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.5.0).
 
 > **Первый запуск:** поскольку приложение не подписано платным сертификатом Apple Developer ID, если macOS скажет, что разработчик не проверен — один раз сделай **правый клик → Открыть → Открыть**.
 >
@@ -42,13 +42,15 @@
 
 | Версия | Совместимость | Установщик `.pkg` | Образ `.dmg` | Описание |
 | --- | --- | --- | --- | --- |
-| **v1.4.0** *(актуальная)* | Universal (`x86_64` + `arm64`), macOS 12+ | [Скачать `.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.pkg) | [Скачать `.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.dmg) | [Список изменений](https://github.com/FerumXL/battwatch/releases/tag/v1.4.0) |
+| **v1.5.0** *(актуальная)* | Universal (`x86_64` + `arm64`), macOS 12+ | [Скачать `.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.5.0-macOS-universal.pkg) | [Скачать `.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.5.0-macOS-universal.dmg) | [Список изменений](https://github.com/FerumXL/battwatch/releases/tag/v1.5.0) |
+| **v1.4.0** | Universal (`x86_64` + `arm64`), macOS 12+ | [Скачать `.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.pkg) | [Скачать `.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.dmg) | [Список изменений](https://github.com/FerumXL/battwatch/releases/tag/v1.4.0) |
 
 *(Более ранние теги доступны на странице [Releases](https://github.com/FerumXL/battwatch/releases).)*
 
 ## Возможности
 
-- **Индикатор в строке меню** — сглаженный (EMA) прогноз времени + текущие ватты (`~1:25 · 10W`, при зарядке — `⚡ ~1:15 · +28W` с **временем до полного заряда**).
+- **Индикатор в строке меню** — сглаженный (EMA) прогноз времени + текущие ватты (`~1:25 · 10W`), а на зарядке текст **светится зелёным** (`⚡ ~1:15 · +28W`).
+- **Топ расхода (CPU)** — показывает топ-3 самых прожорливых приложений прямо в окне (группирует helper-процессы, обновляется только когда окно открыто) с безопасным закрытием несистемных программ по подтверждению.
 - **Время до полного заряда** — на зарядке крупное время подсвечивается зелёным с подписью **«до полного заряда»**, мощность показана со знаком `+ Вт`, а выше 80% автоматически учитывается замедление зарядки (CV-фаза) по данным контроллера `AvgTimeToFull`.
 - **Живой график расхода за последний час** — плавная кривая с цветом по нагрузке (бирюзовый / оранжевый / красный, зелёный при зарядке) и тултипом при наведении мышки (точные Вт, % и время).
 - **Раздел «Состояние батареи»** — отдельная карточка с бейджем статуса (`Нормальное` / `Умеренный износ` / `Нужна замена`), шкалой здоровья, фактической и паспортной ёмкостью (`мА·ч`), износом и счётчиком циклов (`x / 1000`).
