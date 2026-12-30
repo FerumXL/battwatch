@@ -22,6 +22,16 @@ struct HealthSample: Codable {
     let fccMah: Int
 }
 
+struct BatterySessionState: Codable {
+    var unpluggedAt: TimeInterval?
+    var startPercent: Int?
+    var lastWasExternal: Bool?
+    var lastRunSeconds: TimeInterval?
+    var lastRunStartPercent: Int?
+    var lastRunEndPercent: Int?
+    var seededFromPmset: Bool?
+}
+
 struct BatterySnapshot {
     let timestamp: Date
     let isValid: Bool
@@ -62,6 +72,13 @@ struct BatterySnapshot {
     let etaSmoothedMinutes: Int?
     let etaStableMinutes: Int?   // trimmed-median + slow EMA + rounded + hysteresis
     let etaSystemMinutes: Int?
+
+    // Time running on battery since last charge
+    let onBatteryMinutes: Int?
+    let sessionStartPercent: Int?
+    let lastBatteryRunMinutes: Int?
+    let lastRunStartPercent: Int?
+    let lastRunEndPercent: Int?
 
     // Menu bar helper text, e.g. "~1:20 · 16W" (stable) or "1:22 · 16W" (exact)
     func menuBarTitle(stableMode: Bool) -> String {
@@ -130,7 +147,12 @@ struct BatterySnapshot {
             etaInstantMinutes: nil,
             etaSmoothedMinutes: nil,
             etaStableMinutes: nil,
-            etaSystemMinutes: nil
+            etaSystemMinutes: nil,
+            onBatteryMinutes: nil,
+            sessionStartPercent: nil,
+            lastBatteryRunMinutes: nil,
+            lastRunStartPercent: nil,
+            lastRunEndPercent: nil
         )
     }
 }
@@ -166,6 +188,10 @@ final class BatteryMonitor {
     private let maxHealthWindowSeconds: TimeInterval = 7 * 24 * 3600 // 7 days
     private var lastHealthSampleTs: TimeInterval = 0
     private var lastDisplayedHealthPercent: Int?
+
+    // Battery session tracker (time on battery since last unplug)
+    private var session = BatterySessionState()
+    private var isSeedingSession = false
     // Stable ETA state: 5-minute trimmed-median window + slow EMA + hysteresis deadband
     private var stableCurrentWindow: [(ts: TimeInterval, ampMa: Double)] = []
     private let stableWindowSeconds: TimeInterval = 300 // 5 minutes
@@ -451,17 +477,67 @@ final class BatteryMonitor {
         }
 
         let now = Date()
+        let nowTs = now.timeIntervalSince1970
+
+        // Track elapsed time on battery since last unplug
+        var sessionDirty = false
+        if let wasExt = session.lastWasExternal {
+            if wasExt && !externalConnected {
+                // Just unplugged!
+                session.unpluggedAt = nowTs
+                session.startPercent = uiPercent
+                session.lastWasExternal = false
+                sessionDirty = true
+            } else if !wasExt && externalConnected {
+                // Just plugged in — archive completed run
+                if let startTs = session.unpluggedAt {
+                    let elapsed = nowTs - startTs
+                    if elapsed >= 60 {
+                        session.lastRunSeconds = elapsed
+                        session.lastRunStartPercent = session.startPercent
+                        session.lastRunEndPercent = uiPercent
+                    }
+                }
+                session.unpluggedAt = nil
+                session.startPercent = nil
+                session.lastWasExternal = true
+                sessionDirty = true
+            }
+        } else {
+            session.lastWasExternal = externalConnected
+            if !externalConnected && session.unpluggedAt == nil {
+                session.unpluggedAt = nowTs
+                session.startPercent = uiPercent
+                // Try seeding real unplug timestamp from pmset log once
+                seedSessionFromPmsetIfNeeded()
+            }
+            sessionDirty = true
+        }
+        if !externalConnected && session.unpluggedAt == nil {
+            session.unpluggedAt = nowTs
+            session.startPercent = uiPercent
+            sessionDirty = true
+        }
+        if sessionDirty && recordHistory {
+            saveSessionState()
+        }
+
+        let onBatteryMins: Int? = (!externalConnected && session.unpluggedAt != nil)
+            ? max(0, Int((nowTs - session.unpluggedAt!) / 60.0))
+            : nil
+        let lastRunMins: Int? = session.lastRunSeconds.map { max(1, Int(($0 / 60.0).rounded())) }
+
         if recordHistory {
             history.append(
                 PowerSample(
-                    timestamp: now.timeIntervalSince1970,
+                    timestamp: nowTs,
                     watts: wattsInstant,
                     percent: Double(uiPercent),
                     isCharging: isCharging,
                     isPluggedIn: externalConnected
                 )
             )
-            let cutoff = now.timeIntervalSince1970 - maxHistorySeconds
+            let cutoff = nowTs - maxHistorySeconds
             if let firstValidIdx = history.firstIndex(where: { $0.timestamp >= cutoff }), firstValidIdx > 0 {
                 history.removeFirst(firstValidIdx)
             }
@@ -496,7 +572,12 @@ final class BatteryMonitor {
             etaInstantMinutes: etaInstant,
             etaSmoothedMinutes: etaSmoothed,
             etaStableMinutes: etaStable,
-            etaSystemMinutes: etaSystem
+            etaSystemMinutes: etaSystem,
+            onBatteryMinutes: onBatteryMins,
+            sessionStartPercent: session.startPercent,
+            lastBatteryRunMinutes: lastRunMins,
+            lastRunStartPercent: session.lastRunStartPercent,
+            lastRunEndPercent: session.lastRunEndPercent
         )
     }
 
@@ -567,6 +648,88 @@ final class BatteryMonitor {
         appSupportDir.appendingPathComponent("health.json")
     }
 
+    private var sessionFileURL: URL {
+        appSupportDir.appendingPathComponent("session.json")
+    }
+
+    private func loadSessionState() {
+        guard let data = try? Data(contentsOf: sessionFileURL),
+              let decoded = try? JSONDecoder().decode(BatterySessionState.self, from: data)
+        else { return }
+        session = decoded
+    }
+
+    private func saveSessionState() {
+        guard let data = try? JSONEncoder().encode(session) else { return }
+        try? data.write(to: sessionFileURL, options: .atomic)
+    }
+
+    func seedSessionFromPmsetIfNeeded() {
+        guard session.seededFromPmset != true, !isSeedingSession else { return }
+        isSeedingSession = true
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let parsed = Self.findLastUnplugFromPmset()
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.isSeedingSession = false
+                self.session.seededFromPmset = true
+                if let p = parsed, self.session.lastWasExternal == false {
+                    // Only move unpluggedAt earlier if pmset shows an earlier real unplug
+                    if self.session.unpluggedAt == nil || p.timestamp < self.session.unpluggedAt! {
+                        self.session.unpluggedAt = p.timestamp
+                        self.session.startPercent = p.charge
+                    }
+                }
+                self.saveSessionState()
+            }
+        }
+    }
+
+    private static func findLastUnplugFromPmset() -> (timestamp: TimeInterval, charge: Int)? {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
+        proc.arguments = ["-g", "log"]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = FileHandle.nullDevice
+        do { try proc.run() } catch { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        proc.waitUntilExit()
+        guard let text = String(data: data, encoding: .utf8) else { return nil }
+
+        let pattern = #"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{4}).*Using (Batt|AC)\(Charge:\s*(\d+)\)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+
+        var lastUnplug: (timestamp: TimeInterval, charge: Int)?
+        var prevWasAC = true
+
+        for raw in text.split(separator: "\n") {
+            let line = String(raw)
+            let range = NSRange(line.startIndex..., in: line)
+            guard let m = regex.firstMatch(in: line, range: range),
+                  let rDate = Range(m.range(at: 1), in: line),
+                  let rMode = Range(m.range(at: 2), in: line),
+                  let rChg = Range(m.range(at: 3), in: line),
+                  let date = df.date(from: String(line[rDate])),
+                  let chg = Int(line[rChg])
+            else { continue }
+
+            let isBatt = line[rMode] == "Batt"
+            if isBatt {
+                if prevWasAC {
+                    lastUnplug = (date.timeIntervalSince1970, chg)
+                }
+                prevWasAC = false
+            } else {
+                prevWasAC = true
+            }
+        }
+        return lastUnplug
+    }
+
     private func loadHealthSamples() {
         guard let data = try? Data(contentsOf: healthFileURL),
               let decoded = try? JSONDecoder().decode([HealthSample].self, from: data)
@@ -583,6 +746,8 @@ final class BatteryMonitor {
 
     func loadHistory() {
         loadHealthSamples()
+        loadSessionState()
+        seedSessionFromPmsetIfNeeded()
         let url = historyFileURL
         guard let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode([PowerSample].self, from: data)
