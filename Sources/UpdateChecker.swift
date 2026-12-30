@@ -19,7 +19,7 @@ enum UpdateCheckResult {
 final class UpdateChecker {
     static let repo = "FerumXL/battwatch"
     static var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.0"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.6.0"
     }
 
     private var activeTask: URLSessionDataTask?
