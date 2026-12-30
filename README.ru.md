@@ -26,9 +26,9 @@
 
 ## Скачать и установить (без команд и терминала)
 
-- **В 2 клика (проще всего):** 👉 **[Скачать `BattWatch-1.6.0-macOS-universal.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.6.0-macOS-universal.pkg)** — открой и нажми **Продолжить → Установить**; прога сама поставится в `/Applications/BattWatch.app` и **сразу запустится**.
-- **Через DMG:** 👉 **[Скачать `BattWatch-1.6.0-macOS-universal.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.6.0-macOS-universal.dmg)** — открой, перетащи **BattWatch** в папку **Программы (Applications)** и запусти кликом.
-- Также ссылки есть на [странице релизов (`v1.6.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.6.0).
+- **В 2 клика (проще всего):** 👉 **[Скачать `BattWatch-1.7.0-macOS-universal.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.7.0-macOS-universal.pkg)** — открой и нажми **Продолжить → Установить**; прога сама поставится в `/Applications/BattWatch.app` и **сразу запустится**.
+- **Через DMG:** 👉 **[Скачать `BattWatch-1.7.0-macOS-universal.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.7.0-macOS-universal.dmg)** — открой, перетащи **BattWatch** в папку **Программы (Applications)** и запусти кликом.
+- Также ссылки есть на [странице релизов (`v1.7.0`)](https://github.com/FerumXL/battwatch/releases/tag/v1.7.0).
 
 > **Первый запуск:** поскольку приложение не подписано платным сертификатом Apple Developer ID, если macOS скажет, что разработчик не проверен — один раз сделай **правый клик → Открыть → Открыть**.
 >
@@ -42,7 +42,8 @@
 
 | Версия | Совместимость | Установщик `.pkg` | Образ `.dmg` | Описание |
 | --- | --- | --- | --- | --- |
-| **v1.6.0** *(актуальная)* | Universal (`x86_64` + `arm64`), macOS 12+ | [Скачать `.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.6.0-macOS-universal.pkg) | [Скачать `.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.6.0-macOS-universal.dmg) | [Список изменений](https://github.com/FerumXL/battwatch/releases/tag/v1.6.0) |
+| **v1.7.0** *(актуальная)* | Universal (`x86_64` + `arm64`), macOS 12+ | [Скачать `.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.7.0-macOS-universal.pkg) | [Скачать `.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.7.0-macOS-universal.dmg) | [Список изменений](https://github.com/FerumXL/battwatch/releases/tag/v1.7.0) |
+| **v1.6.0** | Universal (`x86_64` + `arm64`), macOS 12+ | [Скачать `.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.6.0-macOS-universal.pkg) | [Скачать `.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.6.0-macOS-universal.dmg) | [Список изменений](https://github.com/FerumXL/battwatch/releases/tag/v1.6.0) |
 | **v1.5.0** | Universal (`x86_64` + `arm64`), macOS 12+ | [Скачать `.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.5.0-macOS-universal.pkg) | [Скачать `.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.5.0-macOS-universal.dmg) | [Список изменений](https://github.com/FerumXL/battwatch/releases/tag/v1.5.0) |
 | **v1.4.0** | Universal (`x86_64` + `arm64`), macOS 12+ | [Скачать `.pkg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.pkg) | [Скачать `.dmg`](https://github.com/FerumXL/battwatch/raw/main/releases/BattWatch-1.4.0-macOS-universal.dmg) | [Список изменений](https://github.com/FerumXL/battwatch/releases/tag/v1.4.0) |
 
@@ -51,6 +52,7 @@
 ## Возможности
 
 - **Индикатор в строке меню** — сглаженный (EMA) прогноз времени + текущие ватты (`~1:25 · 10W`), а на зарядке текст **светится зелёным** (`⚡ ~1:15 · +28W`).
+- **Время от АКБ с последней зарядки** — считает, сколько ноут уже проработал с момента отключения адаптера (сохраняется в `session.json` и при первом запуске подтягивается из `pmset -g log`), а на зарядке хранит результат прошлой сессии (`старт% → финиш%`).
 - **Главная нагрузка (без `sudo`)** — учитывает не только CPU, а реальный Apple **`POWER`** (`CPU + idle wakeups`), **память RAM** и **блокировки сна `pmset`** (`☀` не гасит экран, `☕` не даёт спать), плюс общую сводку `CPU % · RAM GB`, подробный тултип при наведении и безопасное закрытие (`✕`). Опрос идёт только при открытом окне.
 - **Время до полного заряда** — на зарядке крупное время подсвечивается зелёным с подписью **«до полного заряда»**, мощность показана со знаком `+ Вт`, а выше 80% автоматически учитывается замедление зарядки (CV-фаза) по данным контроллера `AvgTimeToFull`.
 - **Живой график расхода за последний час** — плавная кривая с цветом по нагрузке (бирюзовый / оранжевый / красный, зелёный при зарядке) и тултипом при наведении мышки (точные Вт, % и время).
