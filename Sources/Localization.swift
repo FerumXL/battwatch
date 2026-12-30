@@ -131,6 +131,23 @@ struct L10n {
     var currentKey: String { t("Ток", "Current") }
     var voltageKey: String { t("Напряжение", "Voltage") }
     var tempKey: String { t("Температура", "Temperature") }
+    var sinceLastChargeKey: String { t("От АКБ с зарядки", "On battery since charge") }
+    var lastBatteryRunKey: String { t("Прошлая сессия АКБ", "Last battery run") }
+    var onChargeNowValue: String { t("на зарядке", "plugged in") }
+    func sessionValue(minutes: Int, startPercent: Int?) -> String {
+        let dur = minutes == 0 ? t("< 1 мин", "< 1 min") : duration(minutes)
+        if let p = startPercent {
+            return dur + t(" · с \(p)%", " · from \(p)%")
+        }
+        return dur
+    }
+    func lastRunValue(minutes: Int, startPct: Int?, endPct: Int?) -> String {
+        let dur = duration(minutes)
+        if let s = startPct, let e = endPct {
+            return "\(dur) · \(s)%→\(e)%"
+        }
+        return dur
+    }
 
     // Battery Health section
     var healthSectionTitle: String { t("Состояние батареи", "Battery Health") }
