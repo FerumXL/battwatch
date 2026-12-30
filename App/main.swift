@@ -160,16 +160,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var isRefreshingProcesses = false
-    private func refreshTopProcesses() {
+    private var lastProcessRefreshTs: TimeInterval = 0
+    private func refreshTopProcesses(force: Bool = false) {
+        let now = Date().timeIntervalSince1970
+        if !force && now - lastProcessRefreshTs < 4.0 { return }
         guard !isRefreshingProcesses else { return }
         isRefreshingProcesses = true
+        lastProcessRefreshTs = now
+        popoverVC.showLoadMeasuring()
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let list = ProcessMonitor.topProcesses(limit: 3, minCPU: 0.8)
+            let load = ProcessMonitor.sampleSystemLoad(limit: 3)
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.isRefreshingProcesses = false
                 if self.popover.isShown {
-                    self.popoverVC.updateProcesses(list)
+                    self.popoverVC.updateSystemLoad(load)
                 }
             }
         }
@@ -187,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if alert.runModal() == .alertFirstButtonReturn {
             ProcessMonitor.quit(proc)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-                self?.refreshTopProcesses()
+                self?.refreshTopProcesses(force: true)
             }
         }
     }
@@ -274,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
         popoverVC.update(snapshot: snap, history: monitor.history, language: language, stableMode: stableMode)
-        refreshTopProcesses()
+        refreshTopProcesses(force: true)
         NSApp.activate(ignoringOtherApps: true)
         installEventMonitor()
     }
