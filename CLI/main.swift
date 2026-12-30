@@ -48,6 +48,10 @@ func printSnapshot(_ s: BatterySnapshot) {
         print("До полного (macOS): \(formatRussianDuration(s.etaSystemMinutes))")
     }
 
+    if let onBatt = s.onBatteryMinutes {
+        let start = s.sessionStartPercent.map { " (с \($0)%)" } ?? ""
+        print("От АКБ с зарядки: \(formatRussianDuration(onBatt))\(start)")
+    }
     print(String(format: "Здоровье:         %.0f%% (%d / %d мА·ч, датчик: %d мА·ч, циклов: %d/%d, темп.: %.1f°C)",
                  s.healthPercent, s.healthMaxMah, s.designMah, s.rawMaxMah, s.cycleCount, s.designCycleCount, s.temperatureC))
 }
