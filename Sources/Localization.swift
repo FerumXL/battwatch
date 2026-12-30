@@ -170,6 +170,17 @@ struct L10n {
         return note
     }
 
+    // Top CPU / energy hogs
+    var topAppsTitle: String { t("Топ расхода (CPU)", "Top Energy Hogs (CPU)") }
+    var topAppsEmpty: String { t("Тихо — тяжёлых программ нет", "All quiet — no heavy apps") }
+    var quitAppTooltip: String { t("Закрыть приложение", "Quit app") }
+    func quitConfirmTitle(_ name: String) -> String { t("Закрыть «\(name)»?", "Quit \"\(name)\"?") }
+    var quitConfirmBody: String {
+        t("Приложение получит команду завершения. Несохранённые данные могут быть потеряны.",
+          "The app will be asked to quit gracefully. Unsaved changes may be lost.")
+    }
+    var cancelBtn: String { t("Отмена", "Cancel") }
+
     // Footer controls
     var intervalLabels: [String] {
         lang == .ru ? ["2с", "5с", "10с"] : ["2s", "5s", "10s"]
