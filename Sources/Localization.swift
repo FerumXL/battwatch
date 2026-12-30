@@ -170,9 +170,35 @@ struct L10n {
         return note
     }
 
-    // Top CPU / energy hogs
-    var topAppsTitle: String { t("Топ расхода (CPU)", "Top Energy Hogs (CPU)") }
-    var topAppsEmpty: String { t("Тихо — тяжёлых программ нет", "All quiet — no heavy apps") }
+    // Top overall energy load
+    var topAppsTitle: String { t("Главная нагрузка", "Top Energy Impact") }
+    var topAppsLoading: String { t("Анализирую нагрузку…", "Measuring load…") }
+    var topAppsEmpty: String { t("Тихо — сильной нагрузки нет", "All quiet — low load") }
+    var keepsDisplayAwakeBadge: String { t("не гасит экран", "keeps display on") }
+    var keepsSystemAwakeBadge: String { t("не даёт спать", "prevents sleep") }
+    func systemSummary(cpu: Double, usedGB: Double, totalGB: Double) -> String {
+        if usedGB > 0.1 && totalGB > 0.1 {
+            return String(format: "CPU %.0f%% · RAM %.1f/%.0f GB", cpu, usedGB, totalGB)
+        }
+        return String(format: "CPU %.0f%%", cpu)
+    }
+    func processTooltip(_ p: EnergyProcess) -> String {
+        var parts = [
+            t("Индекс нагрузки: \(Int(p.impactScore.rounded()))", "Impact score: \(Int(p.impactScore.rounded()))"),
+            String(format: "Energy %.1f", p.powerScore),
+            String(format: "CPU %.1f%%", p.cpuPercent),
+            p.memoryMB >= 1024 ? String(format: "RAM %.1f GB", p.memoryMB / 1024.0) : String(format: "RAM %.0f MB", p.memoryMB),
+        ]
+        if p.idleWakeups > 0 {
+            parts.append(t("пробуждений: \(p.idleWakeups)", "wakeups: \(p.idleWakeups)"))
+        }
+        if p.preventsDisplaySleep {
+            parts.append(keepsDisplayAwakeBadge)
+        } else if p.preventsSystemSleep {
+            parts.append(keepsSystemAwakeBadge)
+        }
+        return parts.joined(separator: " · ")
+    }
     var quitAppTooltip: String { t("Закрыть приложение", "Quit app") }
     func quitConfirmTitle(_ name: String) -> String { t("Закрыть «\(name)»?", "Quit \"\(name)\"?") }
     var quitConfirmBody: String {
